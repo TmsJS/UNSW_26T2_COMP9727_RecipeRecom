@@ -1,9 +1,18 @@
-import { useState, type KeyboardEvent } from "react";
+import {
+  useEffect,
+  useRef,
+  useState,
+  type KeyboardEvent,
+  type ReactNode,
+} from "react";
 import {
   ChefHat,
   CirclePlus,
+  Clock3,
   Drumstick,
   Leaf,
+  LogOut,
+  Menu,
   RotateCcw,
   Send,
   Settings,
@@ -13,17 +22,34 @@ import {
   Wheat,
   X,
 } from "lucide-react";
+import {
+  Navigate,
+  NavLink,
+  Outlet,
+  Route,
+  Routes,
+  useMatch,
+  useNavigate,
+} from "react-router-dom";
 
-type DietType =
-  | "All Recipes"
-  | "Vegetarian"
-  | "Vegan"
-  | "Non-Vegetarian"
-  | "Gluten-Free";
+import HistoryPage from "./pages/History";
+import LoginPage from "./pages/Login";
+import Recommendations from "./pages/Recommendations";
+import { recipes } from "./data/recipes";
+import type { AuthUser } from "./types/auth";
+import type { Recipe } from "./types/recipe";
+import type {
+  DietPreference,
+  SearchHistoryItem,
+} from "./types/searchHistory";
+
+type DietType = DietPreference;
+
+type Screen = "search" | "recommendations";
 
 const dietOptions: {
   label: DietType;
-  icon: React.ReactNode;
+  icon: ReactNode;
 }[] = [
   {
     label: "All Recipes",
@@ -52,38 +78,260 @@ const quickFilters = [
   "Pantry Staples",
   "Use Leftovers",
   "Vegetable-Forward",
-];
+] as const;
 
-function App() {
+type QuickFilter = (typeof quickFilters)[number];
+
+const parseIngredients = (input: string): string[] =>
+  input
+    .split(",")
+    .map((ingredient) => ingredient.trim().replace(/\s+/g, " "))
+    .filter(Boolean);
+
+const mergeIngredients = (
+  currentIngredients: string[],
+  newIngredients: string[],
+): string[] => {
+  const seenIngredients = new Set(
+    currentIngredients.map((ingredient) => ingredient.toLowerCase()),
+  );
+
+  const uniqueIngredients = [...currentIngredients];
+
+  newIngredients.forEach((ingredient) => {
+    const displayIngredient =
+      ingredient.charAt(0).toUpperCase() +
+      ingredient.slice(1).toLowerCase();
+
+    const ingredientKey = displayIngredient.toLowerCase();
+
+    if (!seenIngredients.has(ingredientKey)) {
+      seenIngredients.add(ingredientKey);
+      uniqueIngredients.push(displayIngredient);
+    }
+  });
+
+  return uniqueIngredients;
+};
+
+const getRecommendedRecipes = (diet: DietType): Recipe[] => {
+  const filteredRecipes =
+    diet === "All Recipes" || diet === "Gluten-Free"
+      ? recipes
+      : recipes.filter((recipe) => recipe.diet === diet);
+
+  return [
+    ...filteredRecipes,
+    ...recipes.filter(
+      (recipe) =>
+        !filteredRecipes.some(
+          (filteredRecipe) => filteredRecipe.id === recipe.id,
+        ),
+    ),
+  ].slice(0, 5);
+};
+
+const AUTH_STORAGE_KEY = "fridgefind-user";
+const SEARCH_HISTORY_STORAGE_PREFIX = "fridgefind-search-history";
+
+const readStoredUser = (): AuthUser | null => {
+  try {
+    const storedUser = window.localStorage.getItem(AUTH_STORAGE_KEY);
+
+    if (!storedUser) {
+      return null;
+    }
+
+    const user = JSON.parse(storedUser) as Partial<AuthUser>;
+
+    if (typeof user.name !== "string" || typeof user.email !== "string") {
+      return null;
+    }
+
+    return {
+      name: user.name,
+      email: user.email,
+      isGuest: user.isGuest === true,
+    };
+  } catch {
+    return null;
+  }
+};
+
+const getSearchHistoryStorageKey = (user: AuthUser): string =>
+  `${SEARCH_HISTORY_STORAGE_PREFIX}:${encodeURIComponent(
+    user.email.trim().toLowerCase(),
+  )}`;
+
+const isDietPreference = (value: unknown): value is DietPreference =>
+  dietOptions.some((option) => option.label === value);
+
+const isSearchHistoryItem = (value: unknown): value is SearchHistoryItem => {
+  if (!value || typeof value !== "object") {
+    return false;
+  }
+
+  const item = value as Partial<SearchHistoryItem>;
+
+  return (
+    typeof item.id === "string" &&
+    item.id.length > 0 &&
+    Array.isArray(item.ingredients) &&
+    item.ingredients.length > 0 &&
+    item.ingredients.every(
+      (ingredient) => typeof ingredient === "string" && ingredient.length > 0,
+    ) &&
+    isDietPreference(item.selectedDiet) &&
+    typeof item.searchedAt === "string" &&
+    !Number.isNaN(Date.parse(item.searchedAt)) &&
+    Array.isArray(item.recommendedRecipeIds) &&
+    item.recommendedRecipeIds.every((recipeId) => typeof recipeId === "number")
+  );
+};
+
+const readSearchHistory = (storageKey: string): SearchHistoryItem[] => {
+  try {
+    const storedHistory = window.localStorage.getItem(storageKey);
+
+    if (!storedHistory) {
+      return [];
+    }
+
+    const parsedHistory = JSON.parse(storedHistory) as unknown;
+
+    if (!Array.isArray(parsedHistory)) {
+      return [];
+    }
+
+    return parsedHistory
+      .filter(isSearchHistoryItem)
+      .sort(
+        (first, second) =>
+          Date.parse(second.searchedAt) - Date.parse(first.searchedAt),
+      );
+  } catch {
+    return [];
+  }
+};
+
+const writeSearchHistory = (
+  storageKey: string,
+  searches: SearchHistoryItem[],
+) => {
+  try {
+    if (searches.length === 0) {
+      window.localStorage.removeItem(storageKey);
+      return;
+    }
+
+    window.localStorage.setItem(storageKey, JSON.stringify(searches));
+  } catch {
+    // Keep the in-memory history usable if browser storage is unavailable.
+  }
+};
+
+const createSearchHistoryId = (): string =>
+  window.crypto.randomUUID?.() ??
+  `${Date.now()}-${Math.random().toString(36).slice(2)}`;
+
+type RecipeFinderProps = {
+  user: AuthUser;
+  onLogout: () => void;
+};
+
+function RecipeFinder({ user, onLogout }: RecipeFinderProps) {
+  const navigate = useNavigate();
+  const isHistoryPage =
+    useMatch({ path: "/history", end: true }) !== null;
+  const searchHistoryStorageKey = getSearchHistoryStorageKey(user);
   const [selectedDiet, setSelectedDiet] =
     useState<DietType>("All Recipes");
 
+  const [currentScreen, setCurrentScreen] =
+    useState<Screen>("search");
+
   const [ingredientInput, setIngredientInput] = useState("");
   const [ingredients, setIngredients] = useState<string[]>([]);
+  const [searchHistory, setSearchHistory] = useState<SearchHistoryItem[]>(() =>
+    readSearchHistory(searchHistoryStorageKey),
+  );
+  const [historyStatusMessage, setHistoryStatusMessage] = useState("");
+
+  const [selectedQuickFilters, setSelectedQuickFilters] = useState<
+    QuickFilter[]
+  >([]);
+  const [isSidebarOpen, setIsSidebarOpen] = useState(false);
+  const mainContentRef = useRef<HTMLElement>(null);
+  const pageHeadingRef = useRef<HTMLHeadingElement>(null);
+  const menuButtonRef = useRef<HTMLButtonElement>(null);
+  const closeSidebarButtonRef = useRef<HTMLButtonElement>(null);
+
+  useEffect(() => {
+    writeSearchHistory(searchHistoryStorageKey, searchHistory);
+  }, [searchHistory, searchHistoryStorageKey]);
+
+  useEffect(() => {
+    mainContentRef.current?.scrollTo({ top: 0, behavior: "auto" });
+    pageHeadingRef.current?.focus({ preventScroll: true });
+  }, [currentScreen, isHistoryPage]);
+
+  useEffect(() => {
+    if (!isSidebarOpen) {
+      return;
+    }
+
+    closeSidebarButtonRef.current?.focus();
+
+    const handleEscape = (event: globalThis.KeyboardEvent) => {
+      if (event.key === "Escape") {
+        setIsSidebarOpen(false);
+        window.requestAnimationFrame(() => menuButtonRef.current?.focus());
+      }
+    };
+
+    window.addEventListener("keydown", handleEscape);
+
+    return () => window.removeEventListener("keydown", handleEscape);
+  }, [isSidebarOpen]);
+
+  useEffect(() => {
+    const desktopLayout = window.matchMedia("(min-width: 1024px)");
+    const closeDrawerForDesktop = (event: MediaQueryListEvent) => {
+      if (event.matches) {
+        setIsSidebarOpen(false);
+      }
+    };
+
+    desktopLayout.addEventListener("change", closeDrawerForDesktop);
+
+    return () =>
+      desktopLayout.removeEventListener("change", closeDrawerForDesktop);
+  }, []);
+
+  const closeMobileSidebar = () => {
+    setIsSidebarOpen(false);
+    window.requestAnimationFrame(() => menuButtonRef.current?.focus());
+  };
+
+  const selectDiet = (diet: DietType) => {
+    setSelectedDiet(diet);
+    navigate("/recipes");
+
+    if (isSidebarOpen) {
+      closeMobileSidebar();
+    }
+  };
 
   const addIngredient = () => {
-    const values = ingredientInput
-      .split(",")
-      .map((ingredient) => ingredient.trim())
-      .filter(Boolean);
+    const values = parseIngredients(ingredientInput);
 
     if (values.length === 0) {
       return;
     }
 
-    setIngredients((currentIngredients) => {
-      const combined = [...currentIngredients, ...values];
-
-      return Array.from(
-        new Set(
-          combined.map(
-            (ingredient) =>
-              ingredient.charAt(0).toUpperCase() +
-              ingredient.slice(1).toLowerCase(),
-          ),
-        ),
-      );
-    });
+    setIngredients((currentIngredients) =>
+      mergeIngredients(currentIngredients, values),
+    );
 
     setIngredientInput("");
   };
@@ -91,10 +339,23 @@ function App() {
   const handleIngredientKeyDown = (
     event: KeyboardEvent<HTMLInputElement>,
   ) => {
-    if (event.key === "Enter") {
+    if (
+      !event.nativeEvent.isComposing &&
+      (event.key === "Enter" || event.key === ",")
+    ) {
       event.preventDefault();
       addIngredient();
     }
+  };
+
+  const toggleQuickFilter = (filter: QuickFilter) => {
+    setSelectedQuickFilters((currentFilters) =>
+      currentFilters.includes(filter)
+        ? currentFilters.filter(
+            (currentFilter) => currentFilter !== filter,
+          )
+        : [...currentFilters, filter],
+    );
   };
 
   const removeIngredient = (ingredientToRemove: string) => {
@@ -109,119 +370,368 @@ function App() {
     setIngredients([]);
     setIngredientInput("");
     setSelectedDiet("All Recipes");
+    setSelectedQuickFilters([]);
+    setCurrentScreen("search");
+
+    if (isSidebarOpen) {
+      closeMobileSidebar();
+    }
+
+    navigate("/recipes");
+  };
+
+  const handleHistoryNavigation = () => {
+    if (isSidebarOpen) {
+      closeMobileSidebar();
+    }
+  };
+
+  const handleLogout = () => {
+    setIsSidebarOpen(false);
+    onLogout();
+    navigate("/login", { replace: true });
   };
 
   const handleFindRecipes = () => {
-    if (ingredients.length === 0) {
-      alert("Please enter at least one ingredient.");
+    const pendingIngredients = parseIngredients(ingredientInput);
+
+    const allIngredients = mergeIngredients(
+      ingredients,
+      pendingIngredients,
+    );
+
+    if (allIngredients.length === 0) {
+      window.alert("Please enter at least one ingredient.");
       return;
     }
 
-    alert(
-      `Finding ${selectedDiet.toLowerCase()} recipes using: ${ingredients.join(
-        ", ",
-      )}`,
+    const recommendedRecipes = getRecommendedRecipes(selectedDiet);
+    const historyItem: SearchHistoryItem = {
+      id: createSearchHistoryId(),
+      ingredients: [...allIngredients],
+      selectedDiet,
+      searchedAt: new Date().toISOString(),
+      recommendedRecipeIds: recommendedRecipes.map((recipe) => recipe.id),
+    };
+
+    setIngredients(allIngredients);
+    setIngredientInput("");
+    setCurrentScreen("recommendations");
+    setSearchHistory((currentHistory) => [historyItem, ...currentHistory]);
+    setHistoryStatusMessage("");
+  };
+
+  const handleSearchAgain = (searchItem: SearchHistoryItem) => {
+    setIngredients([...searchItem.ingredients]);
+    setIngredientInput("");
+    setSelectedDiet(searchItem.selectedDiet);
+    setSelectedQuickFilters([]);
+    setCurrentScreen("recommendations");
+    setHistoryStatusMessage("");
+    navigate("/recipes");
+  };
+
+  const handleDeleteSearch = (searchId: string) => {
+    setSearchHistory((currentHistory) =>
+      currentHistory.filter((searchItem) => searchItem.id !== searchId),
+    );
+    setHistoryStatusMessage("Search deleted.");
+    window.requestAnimationFrame(() => pageHeadingRef.current?.focus());
+  };
+
+  const handleClearSearchHistory = () => {
+    const shouldClearHistory = window.confirm(
+      `Clear all ${searchHistory.length} previous ${
+        searchHistory.length === 1 ? "search" : "searches"
+      }? This cannot be undone.`,
+    );
+
+    if (shouldClearHistory) {
+      setSearchHistory([]);
+      setHistoryStatusMessage("Search history cleared.");
+      window.requestAnimationFrame(() => pageHeadingRef.current?.focus());
+    }
+  };
+
+  const handleViewRecipe = (recipe: Recipe) => {
+    window.alert(
+      `${recipe.name}\n\nIngredients:\n${recipe.ingredients.join(
+        "\n",
+      )}\n\nInstructions:\n${recipe.instructions
+        .map((instruction, index) => `${index + 1}. ${instruction}`)
+        .join("\n")}`,
     );
   };
 
+  const displayedRecipes = getRecommendedRecipes(selectedDiet);
+
+  const recommendationComposer = (
+    <div className="rounded-[28px] border border-[#eadbd2] bg-white p-4 shadow-[0_12px_35px_rgba(79,48,35,0.10)]">
+      <label
+        htmlFor="recommendation-ingredient-input"
+        className="font-semibold text-[#6d5145]"
+      >
+        Add more ingredients to refine the results
+      </label>
+      <p id="recommendation-input-help" className="sr-only">
+        Press Enter after each ingredient or use commas.
+      </p>
+
+      <div className="mt-3 flex flex-col gap-3 sm:flex-row">
+        <label className="shrink-0">
+          <span className="sr-only">Diet filter</span>
+          <select
+            value={selectedDiet}
+            onChange={(event) =>
+              setSelectedDiet(event.target.value as DietType)
+            }
+            className="min-h-14 w-full rounded-2xl border border-[#e3c2b1] bg-[#fff0e7] px-4 font-semibold text-[#6d5145] outline-none focus:border-[#c77a56] focus:ring-4 focus:ring-[#f7dfd1] sm:w-auto"
+          >
+            {dietOptions.map((option) => (
+              <option key={option.label} value={option.label}>
+                {option.label}
+              </option>
+            ))}
+          </select>
+        </label>
+
+        <input
+          id="recommendation-ingredient-input"
+          value={ingredientInput}
+          onChange={(event) => setIngredientInput(event.target.value)}
+          onKeyDown={handleIngredientKeyDown}
+          aria-describedby="recommendation-input-help"
+          placeholder="e.g. spinach, mushrooms..."
+          className="min-h-14 min-w-0 flex-1 rounded-2xl border border-[#e4d8cf] bg-[#faf7f1] px-5 text-base outline-none transition placeholder:text-[#756a63] focus:border-[#c77a56] focus:ring-4 focus:ring-[#f7dfd1]"
+        />
+
+        <button
+          type="button"
+          onClick={handleFindRecipes}
+          aria-label="Update recipe recommendations"
+          className="flex h-14 w-full shrink-0 items-center justify-center rounded-2xl bg-[#2f6f3e] text-white shadow-md transition hover:bg-[#285f35] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2f6f3e] focus-visible:ring-offset-2 sm:w-14"
+        >
+          <Send size={19} />
+        </button>
+      </div>
+    </div>
+  );
+
   return (
-    <div className="min-h-screen bg-[#fffaf6] text-[#2b1b13]">
-      <div className="flex min-h-screen">
-        <aside className="hidden w-72 shrink-0 flex-col border-r border-[#efcdbb] bg-[#ffe1cf] lg:flex">
-          <div className="flex items-center gap-3 px-6 py-6">
-            <div className="flex h-11 w-11 items-center justify-center rounded-2xl bg-[#cc7045] text-white shadow-sm">
-              <ChefHat size={24} />
+    <div className="h-screen overflow-hidden bg-[#fffaf6] text-[#2b1b13]">
+      <div className="relative h-full overflow-hidden">
+        {isSidebarOpen && (
+          <button
+            type="button"
+            aria-label="Close navigation menu"
+            onClick={closeMobileSidebar}
+            className="fixed inset-0 z-30 bg-[#2b1b13]/35 lg:hidden"
+          />
+        )}
+
+        <aside
+          id="app-sidebar"
+          aria-label="FridgeFind navigation"
+          className={`fixed inset-y-0 left-0 z-40 flex w-72 flex-col border-r border-[#efcdbb] bg-[#ffe1cf] shadow-xl transition-transform duration-300 lg:visible lg:translate-x-0 lg:shadow-none ${
+            isSidebarOpen
+              ? "visible translate-x-0"
+              : "invisible -translate-x-full"
+          }`}
+        >
+          <div className="flex shrink-0 items-center justify-between gap-3 px-6 py-6">
+            <div className="flex min-w-0 items-center gap-3">
+              <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-[#cc7045] text-white shadow-sm">
+                <ChefHat size={24} />
+              </div>
+
+              <div className="min-w-0">
+                <p className="truncate text-xl font-bold">FridgeFind</p>
+                <p className="truncate text-xs text-[#76584b]">
+                  Smart recipe recommender
+                </p>
+              </div>
             </div>
 
-            <div>
-              <h1 className="text-xl font-bold">FridgeFind</h1>
-              <p className="text-xs text-[#89695b]">
-                Smart recipe recommender
-              </p>
-            </div>
+            <button
+              ref={closeSidebarButtonRef}
+              type="button"
+              onClick={closeMobileSidebar}
+              aria-label="Close navigation menu"
+              className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-[#76584b] transition hover:bg-[#ffd5bd] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#8f452b] lg:hidden"
+            >
+              <X size={20} />
+            </button>
           </div>
 
-          <div className="px-5">
+          <div className="shrink-0 px-5">
             <button
+              type="button"
               onClick={resetSearch}
-              className="flex w-full items-center gap-3 rounded-2xl border border-[#e7aa88] px-4 py-3 font-semibold text-[#bd6340] transition hover:bg-[#ffd5bd]"
+              className="flex w-full items-center gap-3 rounded-2xl border border-[#e7aa88] px-4 py-3 font-semibold text-[#8f452b] transition hover:bg-[#ffd5bd]"
             >
               <CirclePlus size={20} />
               New Search
             </button>
           </div>
 
-          <nav className="mt-8 flex-1 px-5">
-            <p className="mb-3 px-2 text-xs font-bold uppercase tracking-[0.2em] text-[#8e6d5d]">
-              Diet
-            </p>
+          <nav
+            aria-label="Main navigation"
+            className="mt-6 min-h-0 flex-1 overflow-y-auto overscroll-contain px-5 pb-4"
+          >
+            <NavLink
+              to="/history"
+              onClick={handleHistoryNavigation}
+              aria-current={isHistoryPage ? "page" : undefined}
+              className={`flex w-full items-center gap-3 rounded-2xl px-4 py-3 text-left font-medium transition ${
+                isHistoryPage
+                  ? "bg-[#f7c9ad] text-[#8f452b]"
+                  : "text-[#5f625f] hover:bg-[#ffd6bf]"
+              }`}
+            >
+              <Clock3 size={19} aria-hidden="true" />
+              Search History
+            </NavLink>
 
-            <div className="space-y-2">
-              {dietOptions.map((option) => {
-                const isActive = selectedDiet === option.label;
+            <div role="group" aria-label="Diet filters" className="mt-7">
+              <p className="mb-3 px-2 text-xs font-bold uppercase tracking-[0.2em] text-[#76584b]">
+                Diet
+              </p>
 
-                return (
-                  <button
-                    key={option.label}
-                    onClick={() => setSelectedDiet(option.label)}
-                    className={`flex w-full items-center gap-3 rounded-2xl px-4 py-3 text-left font-medium transition ${
-                      isActive
-                        ? "bg-[#f7c9ad] text-[#b95e3c]"
-                        : "text-[#5f625f] hover:bg-[#ffd6bf]"
-                    }`}
-                  >
-                    {option.icon}
-                    {option.label}
-                  </button>
-                );
-              })}
+              <div className="space-y-2">
+                {dietOptions.map((option) => {
+                  const isActive = selectedDiet === option.label;
+
+                  return (
+                    <button
+                      type="button"
+                      key={option.label}
+                      onClick={() => selectDiet(option.label)}
+                      aria-pressed={isActive}
+                      className={`flex w-full items-center gap-3 rounded-2xl px-4 py-3 text-left font-medium transition ${
+                        isActive
+                          ? "bg-[#f7c9ad] text-[#8f452b]"
+                          : "text-[#5f625f] hover:bg-[#ffd6bf]"
+                      }`}
+                    >
+                      {option.icon}
+                      {option.label}
+                    </button>
+                  );
+                })}
+              </div>
             </div>
           </nav>
 
-          <div className="border-t border-[#edc7b1] p-5">
-            <div className="flex items-center justify-between">
-              <div className="flex items-center gap-3">
-                <div className="flex h-9 w-9 items-center justify-center rounded-full bg-[#cc7045] font-semibold text-white">
-                  F
-                </div>
-
-                <span className="text-sm font-medium text-[#76584b]">
-                  FridgeFind
-                </span>
+          <div className="mt-auto shrink-0 border-t border-[#edc7b1] p-5">
+            <div className="flex min-w-0 items-center gap-3">
+              <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-[#cc7045] font-semibold uppercase text-white">
+                {user.name.charAt(0) || user.email.charAt(0) || "F"}
               </div>
 
-              <Settings size={18} className="text-[#76584b]" />
+              <div className="min-w-0 flex-1">
+                <p className="truncate text-sm font-semibold text-[#5e4338]">
+                  {user.name || user.email}
+                </p>
+                <p className="truncate text-xs text-[#76584b]">
+                  {user.isGuest ? "Guest mode" : user.email}
+                </p>
+              </div>
+            </div>
+
+            <div className="mt-3 grid grid-cols-2 gap-2">
+              <button
+                type="button"
+                aria-label="Settings"
+                className="flex min-h-10 items-center justify-center gap-2 rounded-xl text-sm font-medium text-[#76584b] transition hover:bg-[#ffd5bd] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#8f452b]"
+              >
+                <Settings size={17} aria-hidden="true" />
+                Settings
+              </button>
+
+              <button
+                type="button"
+                onClick={handleLogout}
+                className="flex min-h-10 items-center justify-center gap-2 rounded-xl text-sm font-medium text-[#8f452b] transition hover:bg-[#ffd5bd] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#8f452b]"
+              >
+                <LogOut size={17} aria-hidden="true" />
+                Logout
+              </button>
             </div>
           </div>
         </aside>
 
-        <main className="flex min-w-0 flex-1 flex-col">
-          <header className="flex h-20 items-center justify-between border-b border-[#f0ddd3] bg-[#fffaf7] px-5 md:px-10">
+        <main
+          ref={mainContentRef}
+          inert={isSidebarOpen ? true : undefined}
+          className="flex h-screen min-w-0 flex-col overflow-y-auto overscroll-y-contain lg:ml-72"
+        >
+          <header className="sticky top-0 z-20 flex h-20 shrink-0 items-center justify-between border-b border-[#f0ddd3] bg-[#fffaf7] px-5 md:px-10">
             <div className="flex items-center gap-3">
-              <div className="flex h-10 w-10 items-center justify-center rounded-full bg-[#2f6f3e] text-white lg:hidden">
-                <ChefHat size={21} />
-              </div>
+              <button
+                ref={menuButtonRef}
+                type="button"
+                onClick={() => setIsSidebarOpen(true)}
+                aria-label="Open navigation menu"
+                aria-controls="app-sidebar"
+                aria-expanded={isSidebarOpen}
+                className="flex h-10 w-10 items-center justify-center rounded-full bg-[#2f6f3e] text-white transition hover:bg-[#285f35] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2f6f3e] focus-visible:ring-offset-2 lg:hidden"
+              >
+                <Menu size={21} />
+              </button>
 
               <div>
-                <h2 className="font-semibold text-[#76584b]">
-                  Recipe Finder
-                </h2>
-                <p className="text-xs text-[#a18172]">
-                  Find meals from ingredients you already have
+                <h1
+                  ref={pageHeadingRef}
+                  tabIndex={-1}
+                  className="font-semibold text-[#76584b] focus:outline-none"
+                >
+                  {isHistoryPage ? "Search History" : "Recipe Finder"}
+                </h1>
+
+                <p className="text-xs text-[#76584b]">
+                  {isHistoryPage
+                    ? "Review your previous recipe searches"
+                    : currentScreen === "recommendations"
+                    ? `${displayedRecipes.length} recipes matched · ${selectedDiet}`
+                    : "Find meals from ingredients you already have"}
                 </p>
               </div>
             </div>
 
             <button
+              type="button"
               onClick={resetSearch}
-              aria-label="Reset search"
+              aria-label={
+                isHistoryPage || currentScreen === "recommendations"
+                  ? "Start a new search"
+                  : "Reset search"
+              }
               className="rounded-full p-3 text-[#7c695e] transition hover:bg-[#f7e8df]"
             >
               <RotateCcw size={21} />
             </button>
           </header>
 
-          <section className="flex flex-1 flex-col px-5 py-10 md:px-10">
+          {isHistoryPage ? (
+            <HistoryPage
+              searches={searchHistory}
+              onStartSearch={resetSearch}
+              onSearchAgain={handleSearchAgain}
+              onDelete={handleDeleteSearch}
+              onClear={handleClearSearchHistory}
+              statusMessage={historyStatusMessage}
+            />
+          ) : currentScreen === "recommendations" ? (
+            <Recommendations
+              recipes={displayedRecipes}
+              ingredients={ingredients}
+              selectedDiet={selectedDiet}
+              composer={recommendationComposer}
+              onBack={() => setCurrentScreen("search")}
+              onViewRecipe={handleViewRecipe}
+            />
+          ) : (
+            <section className="flex flex-1 flex-col px-5 py-10 md:px-10">
             <div className="mx-auto flex w-full max-w-5xl flex-1 flex-col">
               <div className="mx-auto mt-8 max-w-3xl text-center md:mt-16">
                 <div className="mx-auto mb-5 flex h-16 w-16 items-center justify-center rounded-full bg-[#e4f0e3] text-[#2f6f3e]">
@@ -236,77 +746,148 @@ function App() {
                   What&apos;s in your fridge today?
                 </p>
 
-                <div className="mt-8 flex flex-wrap justify-center gap-3">
-                  {quickFilters.map((filter) => (
-                    <button
-                      key={filter}
-                      className="flex items-center gap-2 rounded-full border border-[#eadbd2] bg-white px-5 py-3 text-sm font-medium text-[#655b55] shadow-sm transition hover:-translate-y-0.5 hover:border-[#d49b7d] hover:shadow-md"
-                    >
-                      <Sparkles size={16} className="text-[#cf754f]" />
-                      {filter}
-                    </button>
-                  ))}
+                <div
+                  role="group"
+                  aria-label="Quick filters"
+                  className="mt-8 flex flex-wrap justify-center gap-3"
+                >
+                  {quickFilters.map((filter) => {
+                    const isActive =
+                      selectedQuickFilters.includes(filter);
+
+                    return (
+                      <button
+                        type="button"
+                        key={filter}
+                        onClick={() =>
+                          toggleQuickFilter(filter)
+                        }
+                        aria-pressed={isActive}
+                        className={`flex items-center gap-2 rounded-full border px-5 py-3 text-sm font-medium shadow-sm transition hover:-translate-y-0.5 hover:border-[#d49b7d] hover:shadow-md ${
+                          isActive
+                            ? "border-[#8f452b] bg-[#fff0e7] text-[#8f452b]"
+                            : "border-[#eadbd2] bg-white text-[#655b55]"
+                        }`}
+                      >
+                        <Sparkles
+                          size={16}
+                          className="text-[#cf754f]"
+                        />
+                        {filter}
+                      </button>
+                    );
+                  })}
                 </div>
               </div>
 
               <div className="mt-auto pt-14">
                 <div className="mx-auto w-full max-w-4xl">
                   <div className="rounded-[28px] border border-[#eadbd2] bg-white p-4 shadow-[0_12px_35px_rgba(79,48,35,0.10)] md:p-5">
-                    <div className="mb-4 flex items-center justify-between gap-4">
+                    <div className="mb-4 flex flex-col items-start gap-3 sm:flex-row sm:items-center sm:justify-between sm:gap-4">
                       <div>
-                        <p className="font-semibold text-[#6d5145]">
+                        <label
+                          htmlFor="ingredient-input"
+                          className="font-semibold text-[#6d5145]"
+                        >
                           Add ingredients from your fridge
-                        </p>
-                        <p className="mt-1 text-sm text-[#a08376]">
-                          Press Enter after each ingredient or use commas
+                        </label>
+
+                        <p
+                          id="ingredient-instructions"
+                          className="mt-1 text-sm text-[#76584b]"
+                        >
+                          Press Enter after each ingredient
+                          or use commas
                         </p>
                       </div>
 
-                      <span className="hidden rounded-full bg-[#fff0e7] px-3 py-1 text-xs font-semibold text-[#bd6743] sm:inline">
+                      <label className="w-full sm:w-auto lg:hidden">
+                        <span className="sr-only">
+                          Diet filter
+                        </span>
+
+                        <select
+                          value={selectedDiet}
+                          onChange={(event) =>
+                            setSelectedDiet(
+                              event.target
+                                .value as DietType,
+                            )
+                          }
+                          className="min-h-11 w-full rounded-xl border border-[#e3c2b1] bg-[#fffaf7] px-3 text-sm font-semibold text-[#6d5145] outline-none focus:border-[#c77a56] focus:ring-4 focus:ring-[#f7dfd1] sm:w-auto"
+                        >
+                          {dietOptions.map((option) => (
+                            <option
+                              key={option.label}
+                              value={option.label}
+                            >
+                              {option.label}
+                            </option>
+                          ))}
+                        </select>
+                      </label>
+
+                      <span className="hidden rounded-full bg-[#fff0e7] px-3 py-1 text-xs font-semibold text-[#8f452b] lg:inline">
                         {selectedDiet}
                       </span>
                     </div>
 
                     {ingredients.length > 0 && (
-                      <div className="mb-4 flex flex-wrap gap-2">
+                      <ul
+                        aria-label="Added ingredients"
+                        className="mb-4 flex flex-wrap gap-2"
+                      >
                         {ingredients.map((ingredient) => (
-                          <span
+                          <li
                             key={ingredient}
                             className="flex items-center gap-2 rounded-full bg-[#e8f2e7] px-3 py-2 text-sm font-medium text-[#316b3c]"
                           >
                             {ingredient}
 
                             <button
-                              onClick={() => removeIngredient(ingredient)}
+                              type="button"
+                              onClick={() =>
+                                removeIngredient(
+                                  ingredient,
+                                )
+                              }
                               aria-label={`Remove ${ingredient}`}
-                              className="rounded-full p-0.5 transition hover:bg-[#d3e6d1]"
+                              className="flex h-6 w-6 items-center justify-center rounded-full transition hover:bg-[#d3e6d1]"
                             >
                               <X size={14} />
                             </button>
-                          </span>
+                          </li>
                         ))}
-                      </div>
+                      </ul>
                     )}
 
                     <div className="flex flex-col gap-3 sm:flex-row">
                       <input
+                        id="ingredient-input"
                         value={ingredientInput}
                         onChange={(event) =>
-                          setIngredientInput(event.target.value)
+                          setIngredientInput(
+                            event.target.value,
+                          )
                         }
-                        onKeyDown={handleIngredientKeyDown}
+                        onKeyDown={
+                          handleIngredientKeyDown
+                        }
+                        aria-describedby="ingredient-instructions"
                         placeholder="e.g. chicken, garlic, tomato, cream..."
-                        className="min-h-14 flex-1 rounded-2xl border border-[#e4d8cf] bg-[#faf7f1] px-5 text-base outline-none transition placeholder:text-[#aa9b91] focus:border-[#c77a56] focus:ring-4 focus:ring-[#f7dfd1]"
+                        className="min-h-14 min-w-0 flex-1 rounded-2xl border border-[#e4d8cf] bg-[#faf7f1] px-5 text-base outline-none transition placeholder:text-[#756a63] focus:border-[#c77a56] focus:ring-4 focus:ring-[#f7dfd1]"
                       />
 
                       <button
+                        type="button"
                         onClick={addIngredient}
-                        className="min-h-14 rounded-2xl border border-[#e3c2b1] px-5 font-semibold text-[#b46140] transition hover:bg-[#fff0e7]"
+                        className="min-h-14 rounded-2xl border border-[#e3c2b1] px-5 font-semibold text-[#8f452b] transition hover:bg-[#fff0e7]"
                       >
                         Add
                       </button>
 
                       <button
+                        type="button"
                         onClick={handleFindRecipes}
                         className="flex min-h-14 items-center justify-center gap-2 rounded-2xl bg-[#2f6f3e] px-6 font-semibold text-white shadow-md transition hover:-translate-y-0.5 hover:bg-[#285f35] hover:shadow-lg"
                       >
@@ -316,17 +897,74 @@ function App() {
                     </div>
                   </div>
 
-                  <p className="mt-4 text-center text-sm text-[#9b7e70]">
-                    Add your available ingredients and we&apos;ll recommend
-                    the five best matching recipes.
+                  <p className="mt-4 text-center text-sm text-[#76584b]">
+                    Add your available ingredients and
+                    we&apos;ll recommend the five best
+                    matching recipes.
                   </p>
                 </div>
               </div>
             </div>
-          </section>
+            </section>
+          )}
         </main>
       </div>
     </div>
+  );
+}
+
+function RequireAuth({ user }: { user: AuthUser | null }) {
+  return user ? <Outlet /> : <Navigate to="/login" replace />;
+}
+
+function App() {
+  const [user, setUser] = useState<AuthUser | null>(() => readStoredUser());
+
+  const handleLogin = (nextUser: AuthUser) => {
+    window.localStorage.setItem(AUTH_STORAGE_KEY, JSON.stringify(nextUser));
+    setUser(nextUser);
+  };
+
+  const handleLogout = () => {
+    window.localStorage.removeItem(AUTH_STORAGE_KEY);
+    setUser(null);
+  };
+
+  const recipeFinder = user ? (
+    <RecipeFinder user={user} onLogout={handleLogout} />
+  ) : null;
+
+  return (
+    <Routes>
+      <Route
+        path="/"
+        element={
+          <Navigate to={user ? "/recipes" : "/login"} replace />
+        }
+      />
+      <Route
+        path="/login"
+        element={
+          user ? (
+            <Navigate to="/recipes" replace />
+          ) : (
+            <LoginPage onLogin={handleLogin} />
+          )
+        }
+      />
+
+      <Route element={<RequireAuth user={user} />}>
+        <Route path="/recipes" element={recipeFinder} />
+        <Route path="/history" element={recipeFinder} />
+      </Route>
+
+      <Route
+        path="*"
+        element={
+          <Navigate to={user ? "/recipes" : "/login"} replace />
+        }
+      />
+    </Routes>
   );
 }
 
