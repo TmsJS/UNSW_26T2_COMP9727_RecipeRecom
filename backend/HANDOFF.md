@@ -119,7 +119,7 @@ in exactly three places. Each is auditable:
 
 | Deviation | Why it exists | Evidence status |
 |---|---|---|
-| `ALPHA_FLOOR = 0.75` (the notebook's helper used 0.3) | The α sweep peaked at 0.75 and the popularity-controlled evaluation showed SVD ≈ random, so CF is capped at 25% weight. | Backed by the notebook's own α sweep + fair in-core evaluation. The 0.3 in the notebook is the superseded value. |
+| `ALPHA_FLOOR = 0.75` (the notebook's helper used 0.3) | The fair-protocol α sweep peaks at exactly 0.75, and SVD scores at/below random, so CF is capped at 25% weight. | Backed by the notebook's validation-fold α sweep + fair in-core evaluation. The 0.3 in the notebook is the superseded value. |
 | `MIN_INGREDIENTS = 4` (no such filter in the notebook) | Without it, 1–2 ingredient recipes (`[egg, water]`) score a perfect 100% match and flood the top-5. | The failure mode is visible in the notebook's stored demo output; the threshold value **4** itself is a product judgment, not evaluated offline. |
 | Inverted-index candidates + `CF_SHORTLIST = 200` (the notebook scores the whole filtered catalogue) | Latency: ~20k surprise `predict()` calls per query costs O(seconds) against the ~13 ms budget. Min-max normalisation therefore runs over the shortlist, not the full set. | Engineering necessity. With α ≥ 0.75 the ranking impact is small, but note the offline metrics were measured on exhaustive scoring. |
 
@@ -305,20 +305,35 @@ allergy-safe.
 ## Why the model is the way it is
 
 Offline evaluation used a time-based leave-last-out split (each user's most recent
-4–5★ rating held out), scored with HitRate/MRR/NDCG@5.
+4–5★ rating held out for test, the second-most-recent used as a validation fold
+for tuning α), scored with HitRate/MRR/NDCG@5. Full development history, including
+the discarded approaches, is in `notebooks/METHOD.md`.
 
 - **Content-based matching is the primary signal, by evidence.** On a
-  popularity-controlled evaluation it was the *only* method to beat random
-  (HitRate@5 0.083 vs 0.0495 chance). SVD was statistically indistinguishable from
-  random; item-kNN was significantly *worse* than random.
-- **Hence `ALPHA_FLOOR = 0.75`.** The α sweep peaked at 0.75, and CF is weak on
-  this dataset (99.998% sparse; 73% of users have exactly one rating). SVD is
-  retained at low weight because it becomes genuinely useful once *your* users
-  generate dense feedback — which is what `/feedback` + the retrain are for.
+  popularity-controlled (in-core) evaluation it was the *only* method to clearly beat
+  the 0.0495 random baseline (content HitRate@5 ≈ 0.090, ≈5.5σ; n=879). SVD (≈0.036)
+  and item-kNN (≈0.031) both fell *below* random.
+- **Hence `ALPHA_FLOOR = 0.75`.** α is tuned on the validation fold under the *same*
+  popularity-controlled protocol (tuning on naive negatives would inherit the
+  popularity bias and wrongly favour CF). Under it the sweep peaks at exactly
+  α=0.75 — a 25% CF blend that even edges out pure content — while pure CF is worst.
+  CF is weak on this dataset (99.998% sparse; 73% of users have exactly one rating),
+  so it is capped at 25% weight — retained at low weight only because it becomes
+  genuinely more useful once *your* users generate dense feedback, which is what
+  `/feedback` + the retrain are for.
 - **Item-kNN was evaluated and deliberately dropped.** It looked best under naive
   negative sampling (NDCG 0.18), but that was a popularity artifact — it collapsed
   to 0.016, worst of all models, once targets and negatives were drawn from the
   same pool. Don't resurrect it without re-running that fair evaluation.
+- **Why SVD (and not a neural CF model):** it is the right-sized latent-factor
+  baseline for a 99.998%-sparse matrix (few parameters, regularises cleanly where
+  neural CF overfits), trains in ~12 s on CPU with no GPU, and emits one scalar per
+  (user, recipe) that drops straight into the hybrid blend. Neural alternatives
+  (NCF/GNN/sequence) are a separate benchmark, expected to hit the same sparsity wall.
+- **There is no ranking loss to select.** Content matching is deterministic
+  (untrained); SVD uses `surprise`'s fixed regularised squared-error objective —
+  we tune factors/reg/epochs, not the loss. Losses like BPR/InfoNCE/DirectAU only
+  matter for the embedding-based benchmark, not this pipeline.
 
 ## Please don't
 
