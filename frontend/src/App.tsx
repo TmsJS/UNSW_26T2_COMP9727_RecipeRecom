@@ -32,9 +32,11 @@ import {
   useNavigate,
 } from "react-router-dom";
 
+import RecipeDetailModal from "./components/RecipeDetailModal";
 import HistoryPage from "./pages/History";
 import LoginPage from "./pages/Login";
 import Recommendations from "./pages/Recommendations";
+
 import {
   ApiError,
   clearHistory as apiClearHistory,
@@ -150,6 +152,10 @@ function RecipeFinder({ user, onLogout }: RecipeFinderProps) {
   const [selectedQuickFilters, setSelectedQuickFilters] = useState<
     QuickFilter[]
   >([]);
+  const [viewingRecipeId, setViewingRecipeId] = useState<number | null>(
+    null,
+  );
+
   const [isSidebarOpen, setIsSidebarOpen] = useState(false);
   const mainContentRef = useRef<HTMLElement>(null);
   const pageHeadingRef = useRef<HTMLHeadingElement>(null);
@@ -401,14 +407,9 @@ function RecipeFinder({ user, onLogout }: RecipeFinderProps) {
   };
 
   const handleViewRecipe = (recipe: Recipe) => {
-    window.alert(
-      `${recipe.name}\n\nIngredients:\n${recipe.ingredients.join(
-        "\n",
-      )}\n\nInstructions:\n${recipe.instructions
-        .map((instruction, index) => `${index + 1}. ${instruction}`)
-        .join("\n")}`,
-    );
+    setViewingRecipeId(recipe.id);
   };
+
 
   const recommendationComposer = (
     <div className="rounded-[28px] border border-[#eadbd2] bg-white p-4 shadow-[0_12px_35px_rgba(79,48,35,0.10)]">
@@ -865,11 +866,19 @@ function RecipeFinder({ user, onLogout }: RecipeFinderProps) {
           )}
         </main>
       </div>
+
+      {viewingRecipeId !== null && (
+        <RecipeDetailModal
+          recipeId={viewingRecipeId}
+          onClose={() => setViewingRecipeId(null)}
+        />
+      )}
     </div>
   );
 }
 
 function RequireAuth({ user }: { user: AuthUser | null }) {
+
   return user ? <Outlet /> : <Navigate to="/login" replace />;
 }
 

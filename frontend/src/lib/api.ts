@@ -170,8 +170,14 @@ export const getRecommendations = async (
 export const listRecipes = async (): Promise<Recipe[]> =>
   apiFetch<Recipe[]>("/api/recipes");
 
-export const getRecipe = async (recipeId: number): Promise<Recipe> =>
-  apiFetch<Recipe>(`/api/recipes/${recipeId}`);
+export type RecipeDetail = Recipe & {
+  averageRating: number;
+  ratingCount: number;
+};
+
+export const getRecipe = async (recipeId: number): Promise<RecipeDetail> =>
+  apiFetch<RecipeDetail>(`/api/recipes/${recipeId}`);
+
 
 // ---- Search history ------------------------------------------------------
 
