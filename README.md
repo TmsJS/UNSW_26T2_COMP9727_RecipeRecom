@@ -1,75 +1,54 @@
-# React + TypeScript + Vite
+# FridgeFind — Smart Fridge Recipe Recommender
 
-This template provides a minimal setup to get React working in Vite with HMR and some ESLint rules.
+COMP9727 (UNSW 26T2) group project: a hybrid (content-based + collaborative
+filtering) recipe recommender. Given the ingredients a user has on hand and
+an optional diet preference, the app recommends the best-matching recipes.
 
-Currently, two official plugins are available:
+## Project layout
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Oxc](https://oxc.rs)
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/)
-
-## React Compiler
-
-The React Compiler is not enabled on this template because of its impact on dev & build performances. To add it, see [this documentation](https://react.dev/learn/react-compiler/installation).
-
-## Expanding the ESLint configuration
-
-If you are developing a production application, we recommend updating the configuration to enable type-aware lint rules:
-
-```js
-export default defineConfig([
-  globalIgnores(['dist']),
-  {
-    files: ['**/*.{ts,tsx}'],
-    extends: [
-      // Other configs...
-
-      // Remove tseslint.configs.recommended and replace with this
-      tseslint.configs.recommendedTypeChecked,
-      // Alternatively, use this for stricter rules
-      tseslint.configs.strictTypeChecked,
-      // Optionally, add this for stylistic rules
-      tseslint.configs.stylisticTypeChecked,
-
-      // Other configs...
-    ],
-    languageOptions: {
-      parserOptions: {
-        project: ['./tsconfig.node.json', './tsconfig.app.json'],
-        tsconfigRootDir: import.meta.dirname,
-      },
-      // other options...
-    },
-  },
-])
+This is a two-part monorepo:
 
 ```
-
-You can also install [eslint-plugin-react-x](https://github.com/Rel1cx/eslint-react/tree/main/packages/plugins/eslint-plugin-react-x) and [eslint-plugin-react-dom](https://github.com/Rel1cx/eslint-react/tree/main/packages/plugins/eslint-plugin-react-dom) for React-specific lint rules:
-
-```js
-// eslint.config.js
-import reactX from 'eslint-plugin-react-x'
-import reactDom from 'eslint-plugin-react-dom'
-
-export default defineConfig([
-  globalIgnores(['dist']),
-  {
-    files: ['**/*.{ts,tsx}'],
-    extends: [
-      // Other configs...
-      // Enable lint rules for React
-      reactX.configs['recommended-typescript'],
-      // Enable lint rules for React DOM
-      reactDom.configs.recommended,
-    ],
-    languageOptions: {
-      parserOptions: {
-        project: ['./tsconfig.node.json', './tsconfig.app.json'],
-        tsconfigRootDir: import.meta.dirname,
-      },
-      // other options...
-    },
-  },
-])
-
+UNSW_26T2_COMP9727_RecipeRecom/
+├── frontend/     React + TypeScript + Vite + Tailwind web app
+└── backend/      FastAPI + SQLAlchemy + SQLite API + ML recommender
 ```
+
+See each folder's own README for setup/run instructions:
+- [`frontend/README.md`](frontend/README.md)
+- [`backend/README.md`](backend/README.md)
+
+## Quick start
+
+**Backend** (from `backend/`):
+```bash
+python -m venv venv
+venv\Scripts\activate        # Windows
+pip install -r requirements.txt
+uvicorn app.main:app --reload
+```
+API docs: http://127.0.0.1:8000/docs
+
+**Frontend** (from `frontend/`):
+```bash
+npm install
+npm run dev
+```
+App: http://localhost:5173
+
+> Note: the frontend is not yet wired up to call the backend API — it
+> currently uses `localStorage` and a static recipe list. See
+> `backend/README.md` for the API contract it's designed to match.
+
+## Architecture
+
+- **Frontend**: React 19 + React Router + Tailwind CSS, built with Vite.
+- **Backend**: FastAPI app exposing `/api/auth`, `/api/users`, `/api/recipes`,
+  `/api/recipes/{id}/ratings`, and `/api/history` — see `backend/README.md`
+  for the full endpoint list.
+- **Recommender**: hybrid scoring (`Hybrid Score = alpha * Content Score +
+  (1 - alpha) * Collaborative Score`). The content-based half (ingredient
+  overlap) is implemented and working today; the collaborative-filtering
+  half (SVD trained on the Food.com dataset) is scaffolded as a stub in
+  `backend/app/ml/` for the ML teammate to implement — see
+  `backend/app/ml/README.md`.
