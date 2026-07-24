@@ -1,25 +1,46 @@
-"""Password hashing and JWT token utilities."""
+"""Password hashing and JWT token utilities.
+
+Note: we call `bcrypt` directly rather than going through `passlib`.
+`passlib`'s bcrypt backend probes `bcrypt.__about__.__version__` to detect
+the installed bcrypt version, an attribute that was removed in
+bcrypt>=4.1, which raises AttributeError/ValueError on every hash/verify
+call with modern bcrypt releases. Calling bcrypt directly avoids the
+incompatibility entirely.
+"""
 
 from datetime import datetime, timedelta, timezone
 from typing import Any
 
+import bcrypt
 from jose import JWTError, jwt
-from passlib.context import CryptContext
 
 from app.core.config import settings
 
-pwd_context = CryptContext(schemes=["bcrypt"], deprecated="auto")
+# bcrypt has a hard 72-byte input limit; truncate defensively so very long
+# passwords don't raise instead of just being (safely) truncated.
+_MAX_PASSWORD_BYTES = 72
+
+
+def _prepare_password(password: str) -> bytes:
+    return password.encode("utf-8")[:_MAX_PASSWORD_BYTES]
 
 
 def hash_password(password: str) -> str:
-    return pwd_context.hash(password)
+    hashed = bcrypt.hashpw(_prepare_password(password), bcrypt.gensalt())
+    return hashed.decode("utf-8")
 
 
 def verify_password(plain_password: str, hashed_password: str) -> bool:
-    return pwd_context.verify(plain_password, hashed_password)
+    try:
+        return bcrypt.checkpw(
+            _prepare_password(plain_password), hashed_password.encode("utf-8")
+        )
+    except ValueError:
+        return False
 
 
 def create_access_token(subject: str, extra_claims: dict[str, Any] | None = None) -> str:
+
     """Create a signed JWT access token. `subject` is typically the user id (as string)."""
     expire = datetime.now(timezone.utc) + timedelta(
         minutes=settings.access_token_expire_minutes

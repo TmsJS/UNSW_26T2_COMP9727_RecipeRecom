@@ -23,6 +23,7 @@ backend/__pycache__/
 backend/.env
 backend/*.db
 backend/*.sqlite3
+frontend/.env
 
 # ---- Editor directories and files ----
 .vscode/*

@@ -35,7 +35,17 @@ import {
 import HistoryPage from "./pages/History";
 import LoginPage from "./pages/Login";
 import Recommendations from "./pages/Recommendations";
-import { recipes } from "./data/recipes";
+import {
+  ApiError,
+  clearHistory as apiClearHistory,
+  createHistoryItem,
+  deleteHistoryItem,
+  getCurrentUser,
+  getHistory,
+  getRecommendations,
+  getToken,
+  logout as apiLogout,
+} from "./lib/api";
 import type { AuthUser } from "./types/auth";
 import type { Recipe } from "./types/recipe";
 import type {
@@ -114,126 +124,6 @@ const mergeIngredients = (
   return uniqueIngredients;
 };
 
-const getRecommendedRecipes = (diet: DietType): Recipe[] => {
-  const filteredRecipes =
-    diet === "All Recipes" || diet === "Gluten-Free"
-      ? recipes
-      : recipes.filter((recipe) => recipe.diet === diet);
-
-  return [
-    ...filteredRecipes,
-    ...recipes.filter(
-      (recipe) =>
-        !filteredRecipes.some(
-          (filteredRecipe) => filteredRecipe.id === recipe.id,
-        ),
-    ),
-  ].slice(0, 5);
-};
-
-const AUTH_STORAGE_KEY = "fridgefind-user";
-const SEARCH_HISTORY_STORAGE_PREFIX = "fridgefind-search-history";
-
-const readStoredUser = (): AuthUser | null => {
-  try {
-    const storedUser = window.localStorage.getItem(AUTH_STORAGE_KEY);
-
-    if (!storedUser) {
-      return null;
-    }
-
-    const user = JSON.parse(storedUser) as Partial<AuthUser>;
-
-    if (typeof user.name !== "string" || typeof user.email !== "string") {
-      return null;
-    }
-
-    return {
-      name: user.name,
-      email: user.email,
-      isGuest: user.isGuest === true,
-    };
-  } catch {
-    return null;
-  }
-};
-
-const getSearchHistoryStorageKey = (user: AuthUser): string =>
-  `${SEARCH_HISTORY_STORAGE_PREFIX}:${encodeURIComponent(
-    user.email.trim().toLowerCase(),
-  )}`;
-
-const isDietPreference = (value: unknown): value is DietPreference =>
-  dietOptions.some((option) => option.label === value);
-
-const isSearchHistoryItem = (value: unknown): value is SearchHistoryItem => {
-  if (!value || typeof value !== "object") {
-    return false;
-  }
-
-  const item = value as Partial<SearchHistoryItem>;
-
-  return (
-    typeof item.id === "string" &&
-    item.id.length > 0 &&
-    Array.isArray(item.ingredients) &&
-    item.ingredients.length > 0 &&
-    item.ingredients.every(
-      (ingredient) => typeof ingredient === "string" && ingredient.length > 0,
-    ) &&
-    isDietPreference(item.selectedDiet) &&
-    typeof item.searchedAt === "string" &&
-    !Number.isNaN(Date.parse(item.searchedAt)) &&
-    Array.isArray(item.recommendedRecipeIds) &&
-    item.recommendedRecipeIds.every((recipeId) => typeof recipeId === "number")
-  );
-};
-
-const readSearchHistory = (storageKey: string): SearchHistoryItem[] => {
-  try {
-    const storedHistory = window.localStorage.getItem(storageKey);
-
-    if (!storedHistory) {
-      return [];
-    }
-
-    const parsedHistory = JSON.parse(storedHistory) as unknown;
-
-    if (!Array.isArray(parsedHistory)) {
-      return [];
-    }
-
-    return parsedHistory
-      .filter(isSearchHistoryItem)
-      .sort(
-        (first, second) =>
-          Date.parse(second.searchedAt) - Date.parse(first.searchedAt),
-      );
-  } catch {
-    return [];
-  }
-};
-
-const writeSearchHistory = (
-  storageKey: string,
-  searches: SearchHistoryItem[],
-) => {
-  try {
-    if (searches.length === 0) {
-      window.localStorage.removeItem(storageKey);
-      return;
-    }
-
-    window.localStorage.setItem(storageKey, JSON.stringify(searches));
-  } catch {
-    // Keep the in-memory history usable if browser storage is unavailable.
-  }
-};
-
-const createSearchHistoryId = (): string =>
-  window.crypto.randomUUID?.() ??
-  `${Date.now()}-${Math.random().toString(36).slice(2)}`;
-
 type RecipeFinderProps = {
   user: AuthUser;
   onLogout: () => void;
@@ -243,7 +133,6 @@ function RecipeFinder({ user, onLogout }: RecipeFinderProps) {
   const navigate = useNavigate();
   const isHistoryPage =
     useMatch({ path: "/history", end: true }) !== null;
-  const searchHistoryStorageKey = getSearchHistoryStorageKey(user);
   const [selectedDiet, setSelectedDiet] =
     useState<DietType>("All Recipes");
 
@@ -252,10 +141,11 @@ function RecipeFinder({ user, onLogout }: RecipeFinderProps) {
 
   const [ingredientInput, setIngredientInput] = useState("");
   const [ingredients, setIngredients] = useState<string[]>([]);
-  const [searchHistory, setSearchHistory] = useState<SearchHistoryItem[]>(() =>
-    readSearchHistory(searchHistoryStorageKey),
-  );
+  const [displayedRecipes, setDisplayedRecipes] = useState<Recipe[]>([]);
+  const [searchHistory, setSearchHistory] = useState<SearchHistoryItem[]>([]);
   const [historyStatusMessage, setHistoryStatusMessage] = useState("");
+  const [isSearching, setIsSearching] = useState(false);
+  const [searchError, setSearchError] = useState("");
 
   const [selectedQuickFilters, setSelectedQuickFilters] = useState<
     QuickFilter[]
@@ -267,8 +157,22 @@ function RecipeFinder({ user, onLogout }: RecipeFinderProps) {
   const closeSidebarButtonRef = useRef<HTMLButtonElement>(null);
 
   useEffect(() => {
-    writeSearchHistory(searchHistoryStorageKey, searchHistory);
-  }, [searchHistory, searchHistoryStorageKey]);
+    let isMounted = true;
+
+    getHistory()
+      .then((history) => {
+        if (isMounted) {
+          setSearchHistory(history);
+        }
+      })
+      .catch(() => {
+        // Guest/first-time users may have no history yet - fail silently.
+      });
+
+    return () => {
+      isMounted = false;
+    };
+  }, [user.id]);
 
   useEffect(() => {
     mainContentRef.current?.scrollTo({ top: 0, behavior: "auto" });
@@ -372,6 +276,7 @@ function RecipeFinder({ user, onLogout }: RecipeFinderProps) {
     setSelectedDiet("All Recipes");
     setSelectedQuickFilters([]);
     setCurrentScreen("search");
+    setSearchError("");
 
     if (isSidebarOpen) {
       closeMobileSidebar();
@@ -392,6 +297,45 @@ function RecipeFinder({ user, onLogout }: RecipeFinderProps) {
     navigate("/login", { replace: true });
   };
 
+  const runSearch = async (
+    searchIngredients: string[],
+    diet: DietType,
+  ) => {
+    setSearchError("");
+    setIsSearching(true);
+
+    try {
+      const recommendedRecipes = await getRecommendations({
+        ingredients: searchIngredients,
+        diet,
+        topN: 5,
+      });
+
+      setDisplayedRecipes(recommendedRecipes);
+      setCurrentScreen("recommendations");
+
+      const historyItem = await createHistoryItem(
+        searchIngredients,
+        diet,
+        recommendedRecipes.map((recipe) => recipe.id),
+      );
+
+      setSearchHistory((currentHistory) => [
+        historyItem,
+        ...currentHistory,
+      ]);
+      setHistoryStatusMessage("");
+    } catch (error) {
+      setSearchError(
+        error instanceof ApiError
+          ? error.message
+          : "Could not fetch recommendations. Please try again.",
+      );
+    } finally {
+      setIsSearching(false);
+    }
+  };
+
   const handleFindRecipes = () => {
     const pendingIngredients = parseIngredients(ingredientInput);
 
@@ -405,20 +349,10 @@ function RecipeFinder({ user, onLogout }: RecipeFinderProps) {
       return;
     }
 
-    const recommendedRecipes = getRecommendedRecipes(selectedDiet);
-    const historyItem: SearchHistoryItem = {
-      id: createSearchHistoryId(),
-      ingredients: [...allIngredients],
-      selectedDiet,
-      searchedAt: new Date().toISOString(),
-      recommendedRecipeIds: recommendedRecipes.map((recipe) => recipe.id),
-    };
-
     setIngredients(allIngredients);
     setIngredientInput("");
-    setCurrentScreen("recommendations");
-    setSearchHistory((currentHistory) => [historyItem, ...currentHistory]);
-    setHistoryStatusMessage("");
+
+    void runSearch(allIngredients, selectedDiet);
   };
 
   const handleSearchAgain = (searchItem: SearchHistoryItem) => {
@@ -426,9 +360,10 @@ function RecipeFinder({ user, onLogout }: RecipeFinderProps) {
     setIngredientInput("");
     setSelectedDiet(searchItem.selectedDiet);
     setSelectedQuickFilters([]);
-    setCurrentScreen("recommendations");
     setHistoryStatusMessage("");
     navigate("/recipes");
+
+    void runSearch(searchItem.ingredients, searchItem.selectedDiet);
   };
 
   const handleDeleteSearch = (searchId: string) => {
@@ -437,6 +372,12 @@ function RecipeFinder({ user, onLogout }: RecipeFinderProps) {
     );
     setHistoryStatusMessage("Search deleted.");
     window.requestAnimationFrame(() => pageHeadingRef.current?.focus());
+
+    deleteHistoryItem(searchId).catch(() => {
+      setHistoryStatusMessage(
+        "Could not delete search. Please try again.",
+      );
+    });
   };
 
   const handleClearSearchHistory = () => {
@@ -450,6 +391,12 @@ function RecipeFinder({ user, onLogout }: RecipeFinderProps) {
       setSearchHistory([]);
       setHistoryStatusMessage("Search history cleared.");
       window.requestAnimationFrame(() => pageHeadingRef.current?.focus());
+
+      apiClearHistory().catch(() => {
+        setHistoryStatusMessage(
+          "Could not clear history. Please try again.",
+        );
+      });
     }
   };
 
@@ -462,8 +409,6 @@ function RecipeFinder({ user, onLogout }: RecipeFinderProps) {
         .join("\n")}`,
     );
   };
-
-  const displayedRecipes = getRecommendedRecipes(selectedDiet);
 
   const recommendationComposer = (
     <div className="rounded-[28px] border border-[#eadbd2] bg-white p-4 shadow-[0_12px_35px_rgba(79,48,35,0.10)]">
@@ -508,8 +453,9 @@ function RecipeFinder({ user, onLogout }: RecipeFinderProps) {
         <button
           type="button"
           onClick={handleFindRecipes}
+          disabled={isSearching}
           aria-label="Update recipe recommendations"
-          className="flex h-14 w-full shrink-0 items-center justify-center rounded-2xl bg-[#2f6f3e] text-white shadow-md transition hover:bg-[#285f35] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2f6f3e] focus-visible:ring-offset-2 sm:w-14"
+          className="flex h-14 w-full shrink-0 items-center justify-center rounded-2xl bg-[#2f6f3e] text-white shadow-md transition hover:bg-[#285f35] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2f6f3e] focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-60 sm:w-14"
         >
           <Send size={19} />
         </button>
@@ -782,6 +728,15 @@ function RecipeFinder({ user, onLogout }: RecipeFinderProps) {
 
               <div className="mt-auto pt-14">
                 <div className="mx-auto w-full max-w-4xl">
+                  {searchError && (
+                    <p
+                      role="alert"
+                      className="mb-4 rounded-2xl border border-[#e3a48d] bg-[#fdeee8] px-4 py-3 text-center text-sm font-medium text-[#8f452b]"
+                    >
+                      {searchError}
+                    </p>
+                  )}
+
                   <div className="rounded-[28px] border border-[#eadbd2] bg-white p-4 shadow-[0_12px_35px_rgba(79,48,35,0.10)] md:p-5">
                     <div className="mb-4 flex flex-col items-start gap-3 sm:flex-row sm:items-center sm:justify-between sm:gap-4">
                       <div>
@@ -889,9 +844,10 @@ function RecipeFinder({ user, onLogout }: RecipeFinderProps) {
                       <button
                         type="button"
                         onClick={handleFindRecipes}
-                        className="flex min-h-14 items-center justify-center gap-2 rounded-2xl bg-[#2f6f3e] px-6 font-semibold text-white shadow-md transition hover:-translate-y-0.5 hover:bg-[#285f35] hover:shadow-lg"
+                        disabled={isSearching}
+                        className="flex min-h-14 items-center justify-center gap-2 rounded-2xl bg-[#2f6f3e] px-6 font-semibold text-white shadow-md transition hover:-translate-y-0.5 hover:bg-[#285f35] hover:shadow-lg disabled:cursor-not-allowed disabled:opacity-60"
                       >
-                        Find Recipes
+                        {isSearching ? "Searching..." : "Find Recipes"}
                         <Send size={18} />
                       </button>
                     </div>
@@ -918,17 +874,42 @@ function RequireAuth({ user }: { user: AuthUser | null }) {
 }
 
 function App() {
-  const [user, setUser] = useState<AuthUser | null>(() => readStoredUser());
+  const [user, setUser] = useState<AuthUser | null>(null);
+  const [isCheckingSession, setIsCheckingSession] = useState(true);
+
+  useEffect(() => {
+    const token = getToken();
+
+    if (!token) {
+      setIsCheckingSession(false);
+      return;
+    }
+
+    getCurrentUser()
+      .then((currentUser) => setUser(currentUser))
+      .catch(() => {
+        apiLogout();
+        setUser(null);
+      })
+      .finally(() => setIsCheckingSession(false));
+  }, []);
 
   const handleLogin = (nextUser: AuthUser) => {
-    window.localStorage.setItem(AUTH_STORAGE_KEY, JSON.stringify(nextUser));
     setUser(nextUser);
   };
 
   const handleLogout = () => {
-    window.localStorage.removeItem(AUTH_STORAGE_KEY);
+    apiLogout();
     setUser(null);
   };
+
+  if (isCheckingSession) {
+    return (
+      <div className="flex h-screen items-center justify-center bg-[#fffaf6] text-[#76584b]">
+        Loading...
+      </div>
+    );
+  }
 
   const recipeFinder = user ? (
     <RecipeFinder user={user} onLogout={handleLogout} />
