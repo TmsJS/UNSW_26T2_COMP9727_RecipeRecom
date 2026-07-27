@@ -8,16 +8,30 @@ import type { Recipe } from "../types/recipe";
 
 type RecipeCardProps = {
   recipe: Recipe;
+  rank?: number;
+  featured?: boolean;
   onViewRecipe: (recipe: Recipe) => void;
 };
 
 export default function RecipeCard({
   recipe,
+  rank,
+  featured = false,
   onViewRecipe,
 }: RecipeCardProps) {
   return (
-    <article className="flex h-full flex-col overflow-hidden rounded-[26px] border border-[#eadbd2] bg-white shadow-sm transition hover:-translate-y-1 hover:shadow-xl">
-      <div className="relative h-52 shrink-0 overflow-hidden">
+    <article
+      className={`h-full overflow-hidden rounded-[26px] border bg-white shadow-sm transition hover:-translate-y-1 hover:shadow-xl ${
+        featured
+          ? "border-[#c8ddcb] lg:grid lg:grid-cols-[minmax(0,1.15fr)_minmax(320px,0.85fr)]"
+          : "flex flex-col border-[#eadbd2]"
+      }`}
+    >
+      <div
+        className={`relative shrink-0 overflow-hidden ${
+          featured ? "h-60 lg:h-full lg:min-h-[430px]" : "h-52"
+        }`}
+      >
         <img
           src={recipe.image}
           alt={recipe.name}
@@ -34,6 +48,12 @@ export default function RecipeCard({
       </div>
 
       <div className="flex flex-1 flex-col p-5">
+        {rank !== undefined && (
+          <p className="mb-2 text-xs font-bold uppercase tracking-[0.16em] text-[#8f452b]">
+            {rank === 1 ? "Best match · Rank 1" : `Rank ${rank}`}
+          </p>
+        )}
+
         <h3 className="text-xl font-bold text-[#2b1b13]">
           {recipe.name}
         </h3>
