@@ -18,6 +18,7 @@ content-primary: IDF-weighted ingredient matching (rare ingredients count more
 than salt), with SVD retained at ≤25% weight as a personalisation slot that
 becomes useful once real user feedback accumulates. New users get pure
 ingredient matching — that's the cold-start story.
+NCF and DeepFM were added as neural baselines and both beat random chance, but neither outperforms content matching on this dataset due to sparsity.
 
 ---
 
@@ -165,6 +166,10 @@ the 0.0495 baseline; SVD and kNN fall below it.)*
   sparse; 73% of users rated exactly once), but the slot is retained because it
   becomes useful once our own users generate dense feedback via `/feedback` +
   retraining.
+- **Added as benchmarks: NCF and DeepFM.** Both neural models beat the random 
+  baseline (NCF: HitRate@5 = 0.068, DeepFM: 0.060) but neither closes the gap 
+  with content-based matching (0.092). The bottleneck is data sparsity — 99.998% 
+  sparse matrix, 73% of users with a single rating — not model capacity. 
 
 ## 7. Productionisation (`../recsys/`) — deltas from the notebook
 
