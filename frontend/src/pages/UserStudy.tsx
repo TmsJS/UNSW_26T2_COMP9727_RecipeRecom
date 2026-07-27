@@ -1,4 +1,4 @@
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import {
   ArrowLeft,
   Check,
@@ -156,6 +156,7 @@ function StudyRecipe({
 }
 
 export default function UserStudy() {
+  const pageRef = useRef<HTMLElement>(null);
   const [stage, setStage] = useState<Stage>("loading");
   const [consented, setConsented] = useState(false);
   const [ingredientInput, setIngredientInput] = useState("");
@@ -188,6 +189,10 @@ export default function UserStudy() {
         setStage("consent");
       });
   }, []);
+
+  useEffect(() => {
+    pageRef.current?.scrollTo({ top: 0, behavior: "smooth" });
+  }, [stage]);
 
   const startStudy = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -227,7 +232,6 @@ export default function UserStudy() {
     }
     setError("");
     setStage("survey");
-    window.scrollTo({ top: 0, behavior: "smooth" });
   };
 
   const submitSurvey = async (event: FormEvent<HTMLFormElement>) => {
@@ -247,7 +251,6 @@ export default function UserStudy() {
     try {
       await submitStudyResponse(sessionId, payload);
       setStage("complete");
-      window.scrollTo({ top: 0, behavior: "smooth" });
     } catch (caughtError) {
       setError(
         caughtError instanceof ApiError
@@ -260,7 +263,10 @@ export default function UserStudy() {
   };
 
   return (
-    <main className="min-h-screen bg-[#fffaf6] px-5 py-8 text-[#2b1b13] md:px-10">
+    <main
+      ref={pageRef}
+      className="h-screen overflow-y-auto overscroll-y-contain bg-[#fffaf6] px-5 py-8 text-[#2b1b13] md:px-10"
+    >
       <div className="mx-auto w-full max-w-5xl">
         <Link
           to="/recipes"
