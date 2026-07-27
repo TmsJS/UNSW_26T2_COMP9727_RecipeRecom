@@ -8,20 +8,11 @@ import {
 } from "lucide-react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 
+import { ApiError, continueAsGuest, login, register } from "../lib/api";
 import type { AuthUser } from "../types/auth";
 
 type LoginProps = {
   onLogin: (user: AuthUser) => void;
-};
-
-const getNameFromEmail = (email: string): string => {
-  const emailName = email.split("@")[0]?.replace(/[._-]+/g, " ").trim();
-
-  if (!emailName) {
-    return "FridgeFind User";
-  }
-
-  return emailName.replace(/\b\w/g, (character) => character.toUpperCase());
 };
 
 function Login({ onLogin }: LoginProps) {
@@ -31,33 +22,55 @@ function Login({ onLogin }: LoginProps) {
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [isSubmitting, setIsSubmitting] = useState(false);
+  const [errorMessage, setErrorMessage] = useState("");
 
   const finishLogin = (user: AuthUser) => {
     onLogin(user);
     navigate("/recipes", { replace: true });
   };
 
-  const handleSubmit = (event: FormEvent<HTMLFormElement>) => {
+  const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
+    setErrorMessage("");
+    setIsSubmitting(true);
 
     const trimmedEmail = email.trim().toLowerCase();
     const trimmedName = name.trim();
 
-    finishLogin({
-      name:
-        isCreatingAccount && trimmedName
-          ? trimmedName
-          : getNameFromEmail(trimmedEmail),
-      email: trimmedEmail,
-    });
+    try {
+      const user = isCreatingAccount
+        ? await register(trimmedName, trimmedEmail, password)
+        : await login(trimmedEmail, password);
+
+      finishLogin(user);
+    } catch (error) {
+      setErrorMessage(
+        error instanceof ApiError
+          ? error.message
+          : "Something went wrong. Please try again.",
+      );
+    } finally {
+      setIsSubmitting(false);
+    }
   };
 
-  const continueAsGuest = () => {
-    finishLogin({
-      name: "Guest",
-      email: "guest@fridgefind.local",
-      isGuest: true,
-    });
+  const handleContinueAsGuest = async () => {
+    setErrorMessage("");
+    setIsSubmitting(true);
+
+    try {
+      const user = await continueAsGuest();
+      finishLogin(user);
+    } catch (error) {
+      setErrorMessage(
+        error instanceof ApiError
+          ? error.message
+          : "Something went wrong. Please try again.",
+      );
+    } finally {
+      setIsSubmitting(false);
+    }
   };
 
   return (
@@ -84,10 +97,19 @@ function Login({ onLogin }: LoginProps) {
             </h1>
             <p className="mt-2 text-sm leading-6 text-[#76584b]">
               {isCreatingAccount
-                ? "Create a mock account to start finding recipes."
+                ? "Create an account to start finding recipes."
                 : "Sign in to continue to your recipe finder."}
             </p>
           </div>
+
+          {errorMessage && (
+            <p
+              role="alert"
+              className="mb-5 rounded-2xl border border-[#e3a48d] bg-[#fdeee8] px-4 py-3 text-sm font-medium text-[#8f452b]"
+            >
+              {errorMessage}
+            </p>
+          )}
 
           <form onSubmit={handleSubmit} className="space-y-5">
             {isCreatingAccount && (
@@ -179,9 +201,14 @@ function Login({ onLogin }: LoginProps) {
 
             <button
               type="submit"
-              className="flex min-h-14 w-full items-center justify-center gap-2 rounded-2xl bg-[#2f6f3e] px-5 font-semibold text-white shadow-md transition hover:-translate-y-0.5 hover:bg-[#285f35] hover:shadow-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2f6f3e] focus-visible:ring-offset-2"
+              disabled={isSubmitting}
+              className="flex min-h-14 w-full items-center justify-center gap-2 rounded-2xl bg-[#2f6f3e] px-5 font-semibold text-white shadow-md transition hover:-translate-y-0.5 hover:bg-[#285f35] hover:shadow-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2f6f3e] focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-60"
             >
-              {isCreatingAccount ? "Create Account" : "Sign In"}
+              {isSubmitting
+                ? "Please wait..."
+                : isCreatingAccount
+                  ? "Create Account"
+                  : "Sign In"}
               <ArrowRight size={19} aria-hidden="true" />
             </button>
           </form>
@@ -206,14 +233,16 @@ function Login({ onLogin }: LoginProps) {
 
           <button
             type="button"
-            onClick={continueAsGuest}
-            className="min-h-12 w-full rounded-2xl border border-[#e3c2b1] px-5 font-semibold text-[#8f452b] transition hover:bg-[#fff0e7] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#8f452b] focus-visible:ring-offset-2"
+            onClick={handleContinueAsGuest}
+            disabled={isSubmitting}
+            className="min-h-12 w-full rounded-2xl border border-[#e3c2b1] px-5 font-semibold text-[#8f452b] transition hover:bg-[#fff0e7] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#8f452b] focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-60"
           >
             Continue as Guest
           </button>
 
           <p className="mt-5 text-center text-xs leading-5 text-[#76584b]">
-            Demo sign-in only. Your password is not stored or sent anywhere.
+            Your account is created on the FridgeFind server. Guest sessions
+            are temporary and not linked to an email address.
           </p>
         </section>
       </div>
