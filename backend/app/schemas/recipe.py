@@ -1,4 +1,4 @@
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, Field
 
 DietLiteral = str  # "Vegetarian" | "Vegan" | "Non-Vegetarian"
 
@@ -9,7 +9,7 @@ class RecipeBase(BaseModel):
     id: int
     name: str
     image: str
-    calories: int
+    calories: float
     cookingTime: int
     ingredients: list[str]
     instructions: list[str]
@@ -34,6 +34,6 @@ class RecipeRecommendation(RecipeBase):
 
 
 class RecommendationRequest(BaseModel):
-    ingredients: list[str]
+    ingredients: list[str] = Field(min_length=1)
     diet: str = "All Recipes"
-    topN: int = 5
+    topN: int = Field(default=5, ge=1, le=20)
