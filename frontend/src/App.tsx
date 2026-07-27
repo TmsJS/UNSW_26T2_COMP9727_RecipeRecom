@@ -129,12 +129,21 @@ const mergeIngredients = (
   return uniqueIngredients;
 };
 
+const getGreeting = (): string => {
+  const hour = new Date().getHours();
+
+  if (hour < 12) return "Good morning!";
+  if (hour < 18) return "Good afternoon!";
+  return "Good evening!";
+};
+
 type RecipeFinderProps = {
   user: AuthUser;
   onLogout: () => void;
 };
 
 function RecipeFinder({ user, onLogout }: RecipeFinderProps) {
+  const greeting = getGreeting();
   const navigate = useNavigate();
   const isHistoryPage =
     useMatch({ path: "/history", end: true }) !== null;
@@ -698,7 +707,7 @@ function RecipeFinder({ user, onLogout }: RecipeFinderProps) {
                 </div>
 
                 <h2 className="font-serif text-4xl font-semibold md:text-6xl">
-                  Good evening!
+                  {greeting}
                 </h2>
 
                 <p className="mt-3 text-lg text-[#8d6d5f] md:text-xl">
