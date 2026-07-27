@@ -141,8 +141,10 @@ tests/                 Scoring and application integration tests
   test_scoring.py                  Content scoring, normalisation, and adaptive-alpha unit tests
   test_database.py                 SQLite foreign-key and lock-timeout configuration tests
   test_recommender_integration.py  Recsys adapter, recipe cache, API, and rating-feedback tests
+  test_feedback_export.py          Latest SQLite ratings to atomic JSONL snapshot tests
   test_study.py                    Top-5 user-study session, response, and validation tests
 train.py               Raw Food.com CSVs -> serving artifacts
+export_feedback.py     Latest SQLite ratings -> deduplicated feedback.jsonl
 ```
 
 `POST /api/recipes/recommendations` calls the trained `recsys.Recommender`.
@@ -151,6 +153,18 @@ rating endpoints work without importing all 218,231 recipes into the database.
 Application user IDs are offset before entering the Food.com model namespace.
 Numeric ratings are appended to `data/feedback.jsonl` and are incorporated by
 the next `python train.py` run.
+
+Before **retraining**, replace the append-only file with the authoritative latest
+rating for each user/recipe pair from SQLite:
+
+```bash
+python export_feedback.py
+python train.py
+```
+
+The export preserves the JSON shape expected by `train.py`, applies the same
+model-user-ID offset used by the serving adapter, and atomically replaces
+`data/feedback.jsonl` so a failed export cannot leave a partial training input.
 
 See and `../notebooks/METHOD.md` for detailed ML model methodology and evaluation.
 
