@@ -1,6 +1,12 @@
 import type { AuthUser } from "../types/auth";
 import type { Recipe } from "../types/recipe";
 import type { DietPreference, SearchHistoryItem } from "../types/searchHistory";
+import type {
+  StudyAnswers,
+  StudyRecommendationRequest,
+  StudyRecommendationResult,
+  StudyResponse,
+} from "../types/study";
 
 const API_BASE_URL =
   (import.meta.env.VITE_API_URL as string | undefined)?.replace(/\/+$/, "") ??
@@ -226,5 +232,29 @@ export const rateRecipe = async (
   apiFetch<RatingOut>(`/api/recipes/${recipeId}/ratings`, {
     method: "POST",
     body: { rating, review },
+    auth: true,
+  });
+
+// ---- Online user study ----------------------------------------------------
+
+export const getStudyStatus = async (): Promise<{ completed: boolean }> =>
+  apiFetch<{ completed: boolean }>("/api/study/status", { auth: true });
+
+export const getStudyRecommendations = async (
+  payload: StudyRecommendationRequest,
+): Promise<StudyRecommendationResult> =>
+  apiFetch<StudyRecommendationResult>("/api/study/recommendations", {
+    method: "POST",
+    body: payload,
+    auth: true,
+  });
+
+export const submitStudyResponse = async (
+  sessionId: string,
+  payload: StudyAnswers,
+): Promise<StudyResponse> =>
+  apiFetch<StudyResponse>(`/api/study/sessions/${sessionId}/response`, {
+    method: "POST",
+    body: payload,
     auth: true,
   });

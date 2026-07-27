@@ -8,6 +8,7 @@ import {
 import {
   ChefHat,
   CirclePlus,
+  ClipboardCheck,
   Clock3,
   Drumstick,
   Leaf,
@@ -29,6 +30,7 @@ import {
   Route,
   Routes,
   useMatch,
+  useLocation,
   useNavigate,
 } from "react-router-dom";
 
@@ -36,6 +38,7 @@ import RecipeDetailModal from "./components/RecipeDetailModal";
 import HistoryPage from "./pages/History";
 import LoginPage from "./pages/Login";
 import Recommendations from "./pages/Recommendations";
+import UserStudy from "./pages/UserStudy";
 
 import {
   ApiError,
@@ -539,6 +542,15 @@ function RecipeFinder({ user, onLogout }: RecipeFinderProps) {
               Search History
             </NavLink>
 
+            <NavLink
+              to="/study"
+              onClick={handleHistoryNavigation}
+              className="mt-2 flex w-full items-center gap-3 rounded-2xl px-4 py-3 text-left font-medium text-[#5f625f] transition hover:bg-[#ffd6bf]"
+            >
+              <ClipboardCheck size={19} aria-hidden="true" />
+              User Study
+            </NavLink>
+
             <div role="group" aria-label="Diet filters" className="mt-7">
               <p className="mb-3 px-2 text-xs font-bold uppercase tracking-[0.2em] text-[#76584b]">
                 Diet
@@ -869,6 +881,7 @@ function RecipeFinder({ user, onLogout }: RecipeFinderProps) {
 
       {viewingRecipeId !== null && (
         <RecipeDetailModal
+          key={viewingRecipeId}
           recipeId={viewingRecipeId}
           onClose={() => setViewingRecipeId(null)}
         />
@@ -878,19 +891,28 @@ function RecipeFinder({ user, onLogout }: RecipeFinderProps) {
 }
 
 function RequireAuth({ user }: { user: AuthUser | null }) {
+  const location = useLocation();
 
-  return user ? <Outlet /> : <Navigate to="/login" replace />;
+  return user ? (
+    <Outlet />
+  ) : (
+    <Navigate
+      to={`/login?next=${encodeURIComponent(location.pathname)}`}
+      replace
+    />
+  );
 }
 
 function App() {
   const [user, setUser] = useState<AuthUser | null>(null);
-  const [isCheckingSession, setIsCheckingSession] = useState(true);
+  const [isCheckingSession, setIsCheckingSession] = useState(
+    () => getToken() !== null,
+  );
 
   useEffect(() => {
     const token = getToken();
 
     if (!token) {
-      setIsCheckingSession(false);
       return;
     }
 
@@ -946,6 +968,7 @@ function App() {
       <Route element={<RequireAuth user={user} />}>
         <Route path="/recipes" element={recipeFinder} />
         <Route path="/history" element={recipeFinder} />
+        <Route path="/study" element={<UserStudy />} />
       </Route>
 
       <Route

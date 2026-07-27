@@ -11,7 +11,7 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
-from app.api import auth, history, ratings, recipes, users
+from app.api import auth, history, ratings, recipes, user_study, users
 from app.core.config import settings
 from app.db.base import Base
 from app.db.session import engine
@@ -54,6 +54,7 @@ app.include_router(users.router)
 app.include_router(recipes.router)
 app.include_router(ratings.router)
 app.include_router(history.router)
+app.include_router(user_study.router)
 
 
 @app.get("/api/health", tags=["health"])
