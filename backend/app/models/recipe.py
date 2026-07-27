@@ -19,7 +19,7 @@ class Recipe(Base):
     id: Mapped[int] = mapped_column(primary_key=True, index=True)
     name: Mapped[str] = mapped_column(String(255), nullable=False)
     image: Mapped[str] = mapped_column(String(1024), nullable=False, default="")
-    calories: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    calories: Mapped[float] = mapped_column(Float, nullable=False, default=0.0)
     cooking_time: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
 
     # List[str]
