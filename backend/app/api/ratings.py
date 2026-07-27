@@ -2,6 +2,8 @@
 user-item interaction data the ML teammate's collaborative model can be
 trained on (see app/models/rating.py and app/ml/README.md)."""
 
+import logging
+
 from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.orm import Session
 
@@ -11,8 +13,10 @@ from app.models.rating import Rating
 from app.models.recipe import Recipe
 from app.models.user import User
 from app.schemas.rating import RatingCreate, RatingOut
+from app.services.feedback import append_rating_feedback
 
 router = APIRouter(prefix="/api/recipes", tags=["ratings"])
+log = logging.getLogger(__name__)
 
 
 def _recalculate_recipe_aggregate(db: Session, recipe: Recipe) -> None:
@@ -70,5 +74,13 @@ def upsert_rating(
 
     _recalculate_recipe_aggregate(db, recipe)
     db.commit()
+
+    try:
+        append_rating_feedback(current_user.id, recipe_id, payload.rating)
+    except OSError:
+        # The database rating is authoritative for the user-facing API.
+        # A transient feedback-file failure should not turn a successful
+        # rating into a 500 response.
+        log.exception("Could not append recommender feedback")
 
     return rating_row
