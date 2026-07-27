@@ -133,12 +133,12 @@ recsys/
   normalize.py         Shared ingredient normalisation
   scoring.py           Content/hybrid scoring functions
   config.py            Model paths and tunables
-train.py               Raw Food.com CSVs -> serving artifacts
-tests/
+tests/                 Scoring and application integration tests
   test_scoring.py                  Content scoring, normalisation, and adaptive-alpha unit tests
   test_database.py                 SQLite foreign-key and lock-timeout configuration tests
   test_recommender_integration.py  Recsys adapter, recipe cache, API, and rating-feedback tests
   test_study.py                    Top-5 user-study session, response, and validation tests
+train.py               Raw Food.com CSVs -> serving artifacts
 ```
 
 `POST /api/recipes/recommendations` calls the trained `recsys.Recommender`.
