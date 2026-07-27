@@ -133,12 +133,12 @@ Re-ran with targets **and** negatives both drawn from the same 6,000-recipe
 core, so no model gets a free in-core/out-of-core separation. Chance level =
 5/101 ≈ 0.0495:
 
-| Model | HitRate@5 | vs chance |
-|---|---|---|
-| Content | **0.090** | **only method clearly above chance** (n=879, ≈5.5σ) |
-| Hybrid (α=0.5) | 0.081 | below content — a 50/50 blend doesn't help |
-| SVD | 0.036 | below random |
-| Item-kNN | 0.031 | *worse* than random |
+| Model | HitRate@5 | MRR@5 | NDCG@5 | vs chance |
+|---|---:|---:|---:|---|
+| Content | **0.0922** | **0.0467** | **0.0578** | **only method clearly above chance** (n=879, ≈5.5σ) |
+| Hybrid (α=0.5) | 0.0808 | 0.0429 | 0.0521 | below content — a 50/50 blend doesn't help |
+| SVD | 0.0364 | 0.0193 | 0.0235 | below random |
+| Item-kNN | 0.0307 | 0.0112 | 0.0160 | *worse* than random |
 
 *(Evaluations use a fixed per-call RNG seed, so these are reproducible and
 independent of cell run-order. The finding is the ordering: content clearly beats
