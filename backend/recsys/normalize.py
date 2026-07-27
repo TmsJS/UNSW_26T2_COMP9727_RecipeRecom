@@ -27,8 +27,23 @@ def ensure_nltk() -> None:
     container, run it at BUILD time so the first request isn't blocked on a
     network download.
     """
-    nltk.download("wordnet", quiet=True)
-    nltk.download("omw-1.4", quiet=True)
+    resources = {
+        "wordnet": ("corpora/wordnet", "corpora/wordnet.zip"),
+        "omw-1.4": ("corpora/omw-1.4", "corpora/omw-1.4.zip"),
+    }
+    for package, paths in resources.items():
+        if any(_nltk_resource_exists(path) for path in paths):
+            continue
+        if not nltk.download(package, quiet=True):
+            raise RuntimeError(f"Could not download required NLTK data: {package}")
+
+
+def _nltk_resource_exists(path: str) -> bool:
+    try:
+        nltk.data.find(path)
+        return True
+    except LookupError:
+        return False
 
 
 @functools.lru_cache(maxsize=200_000)
