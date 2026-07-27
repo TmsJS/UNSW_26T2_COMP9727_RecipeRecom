@@ -1,4 +1,4 @@
-"""Import all models so Alembic can inspect the complete SQLAlchemy metadata."""
+"""Import all models before startup creates the SQLAlchemy schema."""
 
 from app.models.user import User  # noqa: F401
 from app.models.recipe import Recipe  # noqa: F401
