@@ -35,3 +35,17 @@ frontend/.env
 *.njsproj
 *.sln
 *.sw?
+
+# --- Python backend ---
+backend/__pycache__/
+backend/**/__pycache__/
+*.py[cod]
+.venv/
+venv/
+env/
+
+# Large ML assets - never commit these. Kaggle CSVs and artifacts/ are
+# regenerable; backend/data/feedback.jsonl (real user ratings) is NOT --
+# back it up before cleaning backend/data/.
+backend/data/
+backend/artifacts/

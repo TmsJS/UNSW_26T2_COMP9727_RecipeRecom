@@ -1,4 +1,24 @@
-# FridgeFind — Smart Fridge Recipe Recommender
+# Recipe Recommender (COMP9727)
+
+Ingredient-based recipe recommender: enter what's in your fridge plus a dietary
+preference, get the top-5 recipes you can actually make.
+
+## Structure
+
+| Path | What |
+|---|---|
+| `src/` | React + TypeScript + Vite frontend |
+| `backend/` | Recommendation **model pipeline** (Python) — see [`backend/HANDOFF.md`](backend/HANDOFF.md) |
+| `backend/notebooks/` | Research notebook the model was derived from |
+
+The model is a plain Python object; `backend/serve.py` is a *reference* FastAPI
+wrapper showing how to call it, not a finished service.
+
+**Backend integration starts here → [`backend/HANDOFF.md`](backend/HANDOFF.md)**
+
+---
+
+# React + TypeScript + Vite
 
 COMP9727 (UNSW 26T2) group project: a hybrid (content-based + collaborative
 filtering) recipe recommender. Given the ingredients a user has on hand and
