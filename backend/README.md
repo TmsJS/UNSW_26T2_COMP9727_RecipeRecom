@@ -2,6 +2,10 @@
 
 FastAPI, SQLite and the trained recommender based on Food.com for the COMP9727 group project.
 
+Thomas has deployed frontend & backend, so if you are not interested with backend implementation details, just visit: https://recital-blandness-feed.ngrok-free.dev
+
+If you want to deploy backend on your own machine, you can follow guides below:
+
 ## Backend & ML requirements Setup
 
 Use CPython 3.12:
