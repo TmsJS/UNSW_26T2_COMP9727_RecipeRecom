@@ -47,4 +47,4 @@ scikit-surprise==1.1.5
 
 # Dev/test only (needed for fastapi.testclient)
 pytest==9.1.1
-httpx==0.28.1
+httpx2==2.7.0
