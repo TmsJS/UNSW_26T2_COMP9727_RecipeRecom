@@ -9,6 +9,8 @@ type RecommendationsProps = {
   selectedDiet: string;
   composer: ReactNode;
   onBack: () => void;
+  favoriteRecipeIds: Set<number>;
+  onToggleFavorite: (recipe: Recipe) => void;
   onViewRecipe: (recipe: Recipe) => void;
 };
 
@@ -18,6 +20,8 @@ export default function Recommendations({
   selectedDiet,
   composer,
   onBack,
+  favoriteRecipeIds,
+  onToggleFavorite,
   onViewRecipe,
 }: RecommendationsProps) {
   const visibleRecipes = recipes.slice(0, 5);
@@ -87,6 +91,8 @@ export default function Recommendations({
                       recipe={recipe}
                       rank={index + 1}
                       featured={index === 0}
+                      isFavorite={favoriteRecipeIds.has(recipe.id)}
+                      onToggleFavorite={onToggleFavorite}
                       onViewRecipe={onViewRecipe}
                     />
                   </li>

@@ -1,4 +1,5 @@
 @import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
 
 :root {
   font-family:
@@ -22,6 +23,64 @@ body {
   margin: 0;
   min-width: 320px;
   overflow: hidden;
+}
+
+html.dark {
+  color-scheme: dark;
+}
+
+html.dark body,
+html.dark #root {
+  background: #17130f;
+}
+
+html.dark [class~="bg-white"],
+html.dark [class~="bg-[#fffaf6]"],
+html.dark [class~="bg-[#fffaf7]"] {
+  background-color: #27211d !important;
+}
+
+html.dark [class~="bg-[#faf7f1]"],
+html.dark [class~="bg-[#fff5ee]"],
+html.dark [class~="bg-[#fff0e7]"] {
+  background-color: #332a25 !important;
+}
+
+html.dark [class~="bg-[#e8f2e7]"],
+html.dark [class~="bg-[#e4f0e3]"] {
+  background-color: #304036 !important;
+}
+
+html.dark [class~="text-[#2b1b13]"],
+html.dark [class~="text-[#4a3a30]"],
+html.dark [class~="text-[#5e4338]"],
+html.dark [class~="text-[#5f625f]"],
+html.dark [class~="text-[#655b55]"],
+html.dark [class~="text-[#6d5145]"] {
+  color: #f7eee8 !important;
+}
+
+html.dark [class~="text-[#72584b]"],
+html.dark [class~="text-[#756a63]"],
+html.dark [class~="text-[#76584b]"],
+html.dark [class~="text-[#7c695e]"],
+html.dark [class~="text-[#80695d]"],
+html.dark [class~="text-[#865e4d]"],
+html.dark [class~="text-[#8d6d5f]"],
+html.dark [class~="text-[#9a877c]"] {
+  color: #c9b8ad !important;
+}
+
+html.dark [class~="border-[#eadbd2]"],
+html.dark [class~="border-[#e4d8cf]"],
+html.dark [class~="border-[#f0ddd3]"] {
+  border-color: #4e4038 !important;
+}
+
+html.dark input,
+html.dark select,
+html.dark textarea {
+  color: #f7eee8;
 }
 
 html,

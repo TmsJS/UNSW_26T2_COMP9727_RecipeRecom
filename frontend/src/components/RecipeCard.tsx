@@ -1,6 +1,7 @@
 import {
   Clock3,
   Flame,
+  Heart,
   ListChecks,
   ShoppingBasket,
 } from "lucide-react";
@@ -10,6 +11,8 @@ type RecipeCardProps = {
   recipe: Recipe;
   rank?: number;
   featured?: boolean;
+  isFavorite: boolean;
+  onToggleFavorite: (recipe: Recipe) => void;
   onViewRecipe: (recipe: Recipe) => void;
 };
 
@@ -17,46 +20,58 @@ export default function RecipeCard({
   recipe,
   rank,
   featured = false,
+  isFavorite,
+  onToggleFavorite,
   onViewRecipe,
 }: RecipeCardProps) {
   return (
     <article
-      className={`h-full overflow-hidden rounded-[26px] border bg-white shadow-sm transition hover:-translate-y-1 hover:shadow-xl ${
-        featured
-          ? "border-[#c8ddcb] lg:grid lg:grid-cols-[minmax(0,1.15fr)_minmax(320px,0.85fr)]"
-          : "flex flex-col border-[#eadbd2]"
+      className={`flex h-full flex-col rounded-[26px] border bg-white shadow-sm transition hover:-translate-y-1 hover:shadow-xl ${
+        featured ? "border-[#c8ddcb]" : "border-[#eadbd2]"
       }`}
     >
-      <div
-        className={`relative shrink-0 overflow-hidden ${
-          featured ? "h-60 lg:h-full lg:min-h-[430px]" : "h-52"
-        }`}
-      >
-        <img
-          src={recipe.image}
-          alt={recipe.name}
-          className="h-full w-full object-cover transition duration-500 hover:scale-105"
-        />
-
-        <span className="absolute left-3 top-3 rounded-full bg-[#2f6f3e] px-3 py-1.5 text-xs font-bold text-white shadow-md">
-          {recipe.matchPercentage}% match
-        </span>
-
-        <span className="absolute right-3 top-3 rounded-full bg-white/95 px-2.5 py-1.5 text-[11px] font-semibold text-[#72584b] shadow">
-          {recipe.diet}
-        </span>
-      </div>
-
-      <div className="flex flex-1 flex-col p-5">
-        {rank !== undefined && (
-          <p className="mb-2 text-xs font-bold uppercase tracking-[0.16em] text-[#8f452b]">
-            {rank === 1 ? "Best match · Rank 1" : `Rank ${rank}`}
-          </p>
-        )}
-
-        <h3 className="text-xl font-bold text-[#2b1b13]">
-          {recipe.name}
-        </h3>
+      <div className={`flex flex-1 flex-col ${featured ? "p-6 md:p-8" : "p-5"}`}>
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <div className="min-w-0 flex-1">
+            {rank !== undefined && (
+              <p className="mb-2 text-xs font-bold uppercase tracking-[0.16em] text-[#8f452b]">
+                {rank === 1 ? "Best match · Rank 1" : `Rank ${rank}`}
+              </p>
+            )}
+            <h3 className={`${featured ? "text-2xl md:text-3xl" : "text-xl"} font-bold text-[#2b1b13]`}>
+              {recipe.name}
+            </h3>
+          </div>
+          <div className="flex flex-wrap justify-end gap-2">
+            <button
+              type="button"
+              onClick={() => onToggleFavorite(recipe)}
+              aria-pressed={isFavorite}
+              aria-label={
+                isFavorite
+                  ? `Remove ${recipe.name} from liked recipes`
+                  : `Add ${recipe.name} to liked recipes`
+              }
+              className={`flex h-8 w-8 items-center justify-center rounded-full border transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#8f452b] focus-visible:ring-offset-2 ${
+                isFavorite
+                  ? "border-[#d98b75] bg-[#fde9e2] text-[#b84f3a]"
+                  : "border-[#eadbd2] bg-white text-[#80695d] hover:border-[#d98b75] hover:text-[#b84f3a]"
+              }`}
+            >
+              <Heart
+                size={17}
+                aria-hidden="true"
+                className={isFavorite ? "fill-current" : ""}
+              />
+            </button>
+            <span className="rounded-full bg-[#2f6f3e] px-3 py-1.5 text-xs font-bold text-white">
+              {recipe.matchPercentage}% match
+            </span>
+            <span className="rounded-full bg-[#fff0e7] px-3 py-1.5 text-xs font-semibold text-[#72584b]">
+              {recipe.diet}
+            </span>
+          </div>
+        </div>
 
         <div className="mt-4 flex flex-wrap gap-4 text-sm text-[#80695d]">
           <span className="flex items-center gap-1.5">

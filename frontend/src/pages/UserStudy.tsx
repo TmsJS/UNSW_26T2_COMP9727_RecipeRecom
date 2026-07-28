@@ -26,7 +26,6 @@ const diets: DietPreference[] = [
   "Vegetarian",
   "Vegan",
   "Non-Vegetarian",
-  "Gluten-Free",
 ];
 
 const questions = [
