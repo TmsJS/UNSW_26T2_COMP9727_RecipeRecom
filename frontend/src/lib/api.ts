@@ -57,6 +57,13 @@ async function apiFetch<TResponse>(
 ): Promise<TResponse> {
   const headers: Record<string, string> = {};
 
+  // ngrok's free browser interstitial can intercept cross-origin GET
+  // requests before they reach FastAPI. This header is only needed when a
+  // local Vite frontend talks directly to an ngrok-free.dev backend.
+  if (API_BASE_URL.includes(".ngrok-free.dev")) {
+    headers["ngrok-skip-browser-warning"] = "true";
+  }
+
   if (body !== undefined) {
     headers["Content-Type"] = "application/json";
   }
