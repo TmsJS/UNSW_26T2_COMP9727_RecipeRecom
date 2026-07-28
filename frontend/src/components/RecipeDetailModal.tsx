@@ -221,13 +221,7 @@ export default function RecipeDetailModal({
 
           {!isLoading && recipe && (
             <>
-              <img
-                src={recipe.image}
-                alt={recipe.name}
-                className="h-56 w-full rounded-2xl object-cover"
-              />
-
-              <div className="mt-4 flex flex-wrap items-center gap-4 text-sm text-[#76584b]">
+              <div className="flex flex-wrap items-center gap-4 text-sm text-[#76584b]">
                 <span className="rounded-full bg-[#fff0e7] px-3 py-1 text-xs font-semibold text-[#8f452b]">
                   {recipe.diet}
                 </span>

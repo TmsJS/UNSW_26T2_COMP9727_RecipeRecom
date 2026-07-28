@@ -3,24 +3,18 @@ import {
   useRef,
   useState,
   type KeyboardEvent,
-  type ReactNode,
 } from "react";
 import {
   ChefHat,
   CirclePlus,
   ClipboardCheck,
   Clock3,
-  Drumstick,
-  Leaf,
   LogOut,
   Menu,
   RotateCcw,
   Send,
   Settings,
   Sparkles,
-  Sprout,
-  Utensils,
-  Wheat,
   X,
 } from "lucide-react";
 import {
@@ -61,32 +55,6 @@ import type {
 type DietType = DietPreference;
 
 type Screen = "search" | "recommendations";
-
-const dietOptions: {
-  label: DietType;
-  icon: ReactNode;
-}[] = [
-  {
-    label: "All Recipes",
-    icon: <Utensils size={19} />,
-  },
-  {
-    label: "Vegetarian",
-    icon: <Sprout size={19} />,
-  },
-  {
-    label: "Vegan",
-    icon: <Leaf size={19} />,
-  },
-  {
-    label: "Non-Vegetarian",
-    icon: <Drumstick size={19} />,
-  },
-  {
-    label: "Gluten-Free",
-    icon: <Wheat size={19} />,
-  },
-];
 
 const quickFilters = [
   "High Protein",
@@ -233,15 +201,6 @@ function RecipeFinder({ user, onLogout }: RecipeFinderProps) {
   const closeMobileSidebar = () => {
     setIsSidebarOpen(false);
     window.requestAnimationFrame(() => menuButtonRef.current?.focus());
-  };
-
-  const selectDiet = (diet: DietType) => {
-    setSelectedDiet(diet);
-    navigate("/recipes");
-
-    if (isSidebarOpen) {
-      closeMobileSidebar();
-    }
   };
 
   const addIngredient = () => {
@@ -436,23 +395,6 @@ function RecipeFinder({ user, onLogout }: RecipeFinderProps) {
       </p>
 
       <div className="mt-3 flex flex-col gap-3 sm:flex-row">
-        <label className="shrink-0">
-          <span className="sr-only">Diet filter</span>
-          <select
-            value={selectedDiet}
-            onChange={(event) =>
-              setSelectedDiet(event.target.value as DietType)
-            }
-            className="min-h-14 w-full rounded-2xl border border-[#e3c2b1] bg-[#fff0e7] px-4 font-semibold text-[#6d5145] outline-none focus:border-[#c77a56] focus:ring-4 focus:ring-[#f7dfd1] sm:w-auto"
-          >
-            {dietOptions.map((option) => (
-              <option key={option.label} value={option.label}>
-                {option.label}
-              </option>
-            ))}
-          </select>
-        </label>
-
         <input
           id="recommendation-ingredient-input"
           value={ingredientInput}
@@ -560,34 +502,6 @@ function RecipeFinder({ user, onLogout }: RecipeFinderProps) {
               User Study
             </NavLink>
 
-            <div role="group" aria-label="Diet filters" className="mt-7">
-              <p className="mb-3 px-2 text-xs font-bold uppercase tracking-[0.2em] text-[#76584b]">
-                Diet
-              </p>
-
-              <div className="space-y-2">
-                {dietOptions.map((option) => {
-                  const isActive = selectedDiet === option.label;
-
-                  return (
-                    <button
-                      type="button"
-                      key={option.label}
-                      onClick={() => selectDiet(option.label)}
-                      aria-pressed={isActive}
-                      className={`flex w-full items-center gap-3 rounded-2xl px-4 py-3 text-left font-medium transition ${
-                        isActive
-                          ? "bg-[#f7c9ad] text-[#8f452b]"
-                          : "text-[#5f625f] hover:bg-[#ffd6bf]"
-                      }`}
-                    >
-                      {option.icon}
-                      {option.label}
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
           </nav>
 
           <div className="mt-auto shrink-0 border-t border-[#edc7b1] p-5">
@@ -760,7 +674,7 @@ function RecipeFinder({ user, onLogout }: RecipeFinderProps) {
                   )}
 
                   <div className="rounded-[28px] border border-[#eadbd2] bg-white p-4 shadow-[0_12px_35px_rgba(79,48,35,0.10)] md:p-5">
-                    <div className="mb-4 flex flex-col items-start gap-3 sm:flex-row sm:items-center sm:justify-between sm:gap-4">
+                    <div className="mb-4">
                       <div>
                         <label
                           htmlFor="ingredient-input"
@@ -778,35 +692,6 @@ function RecipeFinder({ user, onLogout }: RecipeFinderProps) {
                         </p>
                       </div>
 
-                      <label className="w-full sm:w-auto lg:hidden">
-                        <span className="sr-only">
-                          Diet filter
-                        </span>
-
-                        <select
-                          value={selectedDiet}
-                          onChange={(event) =>
-                            setSelectedDiet(
-                              event.target
-                                .value as DietType,
-                            )
-                          }
-                          className="min-h-11 w-full rounded-xl border border-[#e3c2b1] bg-[#fffaf7] px-3 text-sm font-semibold text-[#6d5145] outline-none focus:border-[#c77a56] focus:ring-4 focus:ring-[#f7dfd1] sm:w-auto"
-                        >
-                          {dietOptions.map((option) => (
-                            <option
-                              key={option.label}
-                              value={option.label}
-                            >
-                              {option.label}
-                            </option>
-                          ))}
-                        </select>
-                      </label>
-
-                      <span className="hidden rounded-full bg-[#fff0e7] px-3 py-1 text-xs font-semibold text-[#8f452b] lg:inline">
-                        {selectedDiet}
-                      </span>
                     </div>
 
                     {ingredients.length > 0 && (
