@@ -5,6 +5,7 @@ import {
   type KeyboardEvent,
 } from "react";
 import {
+  ChevronDown,
   ChefHat,
   CirclePlus,
   ClipboardCheck,
@@ -55,6 +56,13 @@ import type {
 type DietType = DietPreference;
 
 type Screen = "search" | "recommendations";
+
+const searchDietOptions: DietType[] = [
+  "All Recipes",
+  "Vegetarian",
+  "Non-Vegetarian",
+  "Vegan",
+];
 
 const quickFilters = [
   "High Protein",
@@ -723,7 +731,29 @@ function RecipeFinder({ user, onLogout }: RecipeFinderProps) {
                       </ul>
                     )}
 
-                    <div className="flex flex-col gap-3 sm:flex-row">
+                    <div className="flex items-center gap-3">
+                      <label className="relative w-40 shrink-0 sm:w-56 md:w-60">
+                        <span className="sr-only">Diet preference</span>
+                        <select
+                          value={selectedDiet}
+                          onChange={(event) =>
+                            setSelectedDiet(event.target.value as DietType)
+                          }
+                          className="min-h-14 w-full appearance-none rounded-2xl border border-[#e4d8cf] bg-[#faf7f1] py-3 pl-5 pr-11 text-base font-medium text-[#6d5145] outline-none transition focus:border-[#c77a56] focus:ring-4 focus:ring-[#f7dfd1]"
+                        >
+                          {searchDietOptions.map((option) => (
+                            <option key={option} value={option}>
+                              {option}
+                            </option>
+                          ))}
+                        </select>
+                        <ChevronDown
+                          size={18}
+                          aria-hidden="true"
+                          className="pointer-events-none absolute right-4 top-1/2 -translate-y-1/2 text-[#76584b]"
+                        />
+                      </label>
+
                       <input
                         id="ingredient-input"
                         value={ingredientInput}
