@@ -2,7 +2,7 @@
 
 React, TypeScript, Vite and Tailwind single-page application for FridgeFind.
 
-## Setup and run
+## Frontend & Backend Local Setup and run
 
 ```bash
 npm install
@@ -14,7 +14,7 @@ The app runs at <http://localhost:5173> and expects the backend at
 
 Override backend URL when necessary if truly deployed:
 ```bash
-VITE_API_URL=https://api.example.com npm run dev
+VITE_API_URL=https://recital-blandness-feed.ngrok-free.dev npm run dev
 ```
 
 ## Build
