@@ -1,15 +1,27 @@
 """Shared FastAPI dependencies: DB session access and JWT-based current-user
 resolution used by every protected route."""
 
-from fastapi import Depends, HTTPException, status
+from fastapi import Depends, HTTPException, Request, status
 from fastapi.security import OAuth2PasswordBearer
 from sqlalchemy.orm import Session
 
 from app.core.security import decode_access_token
 from app.db.session import get_db
 from app.models.user import User
+from recsys.engine import Recommender
 
 oauth2_scheme = OAuth2PasswordBearer(tokenUrl="/api/auth/login", auto_error=False)
+
+
+def get_recommender(request: Request) -> Recommender:
+    """Return the process-wide model loaded by app.main's lifespan."""
+    recommender = getattr(request.app.state, "recommender", None)
+    if recommender is None:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Recommendation model is not available.",
+        )
+    return recommender
 
 
 def get_current_user(

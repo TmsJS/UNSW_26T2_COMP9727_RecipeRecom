@@ -1,8 +1,4 @@
-"""Authentication endpoints: register, login, guest, and current-user lookup.
-
-These replace the frontend's mock localStorage-based auth in src/App.tsx /
-src/pages/Login.tsx once the frontend is updated to call this API.
-"""
+"""Authentication endpoints: register, login, guest, and current-user lookup."""
 
 import uuid
 

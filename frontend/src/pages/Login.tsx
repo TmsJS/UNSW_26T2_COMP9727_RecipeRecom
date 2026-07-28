@@ -19,6 +19,11 @@ function Login({ onLogin }: LoginProps) {
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
   const isCreatingAccount = searchParams.get("mode") === "create";
+  const requestedNext = searchParams.get("next");
+  const nextPath =
+    requestedNext?.startsWith("/") && !requestedNext.startsWith("//")
+      ? requestedNext
+      : "/recipes";
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -27,7 +32,7 @@ function Login({ onLogin }: LoginProps) {
 
   const finishLogin = (user: AuthUser) => {
     onLogin(user);
-    navigate("/recipes", { replace: true });
+    navigate(nextPath, { replace: true });
   };
 
   const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
@@ -216,7 +221,11 @@ function Login({ onLogin }: LoginProps) {
           <p className="mt-6 text-center text-sm text-[#76584b]">
             {isCreatingAccount ? "Already have an account?" : "New here?"}{" "}
             <Link
-              to={isCreatingAccount ? "/login" : "/login?mode=create"}
+              to={
+                isCreatingAccount
+                  ? `/login?next=${encodeURIComponent(nextPath)}`
+                  : `/login?mode=create&next=${encodeURIComponent(nextPath)}`
+              }
               className="font-semibold text-[#8f452b] underline-offset-4 hover:underline focus-visible:rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#8f452b]"
             >
               {isCreatingAccount ? "Sign In" : "Create Account"}

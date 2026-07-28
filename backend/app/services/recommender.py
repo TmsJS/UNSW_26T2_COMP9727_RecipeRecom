@@ -1,122 +1,101 @@
-"""Recommendation service - the single seam between the API and the ML
-model. `app/api/recipes.py` only calls `recommend()` from here; it never
-touches `app/ml/*` directly.
+"""Adapter between the FastAPI/SQLAlchemy application and ``recsys``.
 
-Currently implements a simple, non-ML content-based baseline (ingredient
-overlap) so the `/api/recipes/recommendations` endpoint is fully usable
-today. The one hook meant for the ML teammate is clearly marked below -
-they only need to edit `app/ml/hybrid_model.py` and the single marked line
-in `recommend()`.
+The model owns candidate generation and ranking. This module owns application
+concerns: translating frontend values, isolating app user IDs from Food.com's
+user namespace, mapping model cards to the API schema, and caching recommended
+recipes in SQLite so the existing detail/rating endpoints keep working.
 """
 
 from __future__ import annotations
 
+from typing import Any
+
 from sqlalchemy.orm import Session
 
-from app.ml.hybrid_model import collaborative_model
 from app.models.recipe import Recipe
 from app.schemas.recipe import RecipeRecommendation
+from recsys.engine import Recommender
 
-DIET_PASSTHROUGH = {"All Recipes", "Gluten-Free"}
+MODEL_USER_ID_OFFSET = 10_000_000_000
+PLACEHOLDER_IMAGE = "/recipe-placeholder.svg"
 
-# Weight for combining content-based and collaborative scores.
-# Hybrid Score = ALPHA * content_score + (1 - ALPHA) * collaborative_score
-ALPHA = 0.5
-
-
-def _normalize(ingredient: str) -> str:
-    return ingredient.strip().lower()
-
-
-def content_based_score(user_ingredients: set[str], recipe: Recipe) -> float:
-    """Ingredient-overlap similarity in [0, 1] between what the user has
-    and what the recipe needs (Jaccard-style, per design doc section 3.1)."""
-    recipe_ingredients = {_normalize(item) for item in recipe.ingredients}
-
-    if not recipe_ingredients:
-        return 0.0
-
-    overlap = user_ingredients & recipe_ingredients
-    return len(overlap) / len(recipe_ingredients)
+DIET_MAP = {
+    "All Recipes": "all",
+    "Vegetarian": "vegetarian",
+    "Vegan": "vegan",
+    "Non-Vegetarian": "omnivore",
+    "Gluten-Free": "gluten-free",
+}
 
 
-def missing_ingredients(user_ingredients: set[str], recipe: Recipe) -> list[str]:
-    return [
-        ingredient
-        for ingredient in recipe.ingredients
-        if _normalize(ingredient) not in user_ingredients
-    ]
+def to_model_user_id(user_id: int | None) -> int | None:
+    """Keep local IDs separate from historical Food.com user IDs."""
+    return None if user_id is None else MODEL_USER_ID_OFFSET + user_id
 
 
-def filter_by_diet(recipes: list[Recipe], diet: str) -> list[Recipe]:
-    if diet in DIET_PASSTHROUGH:
-        return recipes
-    return [recipe for recipe in recipes if recipe.diet == diet]
+def to_model_diet(diet: str) -> str:
+    try:
+        return DIET_MAP[diet]
+    except KeyError as exc:
+        expected = ", ".join(DIET_MAP)
+        raise ValueError(
+            f"Unknown diet {diet!r}; expected one of: {expected}."
+        ) from exc
+
+
+def _sync_recipe(db: Session, card: dict[str, Any]) -> Recipe:
+    """Insert/update a recommended recipe without touching rating aggregates."""
+    recipe_id = int(card["recipe_id"])
+    recipe = db.get(Recipe, recipe_id)
+    if recipe is None:
+        recipe = Recipe(id=recipe_id)
+
+    recipe.name = str(card["name"])
+    recipe.image = PLACEHOLDER_IMAGE
+    recipe.calories = float(card["calories"])
+    recipe.cooking_time = int(card["minutes"])
+    recipe.ingredients = list(card["ingredients"])
+    recipe.instructions = list(card["steps"])
+    recipe.diet = str(card["diet"])
+    recipe.tags = []
+    db.add(recipe)
+    return recipe
+
+
+def _to_recommendation(card: dict[str, Any]) -> RecipeRecommendation:
+    return RecipeRecommendation(
+        id=int(card["recipe_id"]),
+        name=str(card["name"]),
+        image=PLACEHOLDER_IMAGE,
+        calories=float(card["calories"]),
+        cookingTime=int(card["minutes"]),
+        ingredients=list(card["ingredients"]),
+        instructions=list(card["steps"]),
+        diet=str(card["diet"]),
+        matchPercentage=round(float(card["match_pct"])),
+        missingIngredients=list(card["missing"]),
+    )
 
 
 def recommend(
     db: Session,
+    recommender: Recommender,
     ingredients: list[str],
     diet: str,
     top_n: int = 5,
     user_id: int | None = None,
 ) -> list[RecipeRecommendation]:
-    """Return the top `top_n` recipes for the given ingredients/diet.
+    """Return model-ranked recipes in the frontend contract."""
+    cards = recommender.recommend(
+        ingredients=ingredients,
+        diet=to_model_diet(diet),
+        user_id=to_model_user_id(user_id),
+        top_n=top_n,
+    )
 
-    Scoring is currently content-based only. The collaborative half is
-    wired in below via `collaborative_model.predict(...)`, which currently
-    always returns None (untrained stub) - see app/ml/hybrid_model.py.
-    Once the ML teammate trains a real model, scores will automatically
-    start blending in with no other code changes needed.
-    """
-    user_ingredient_set = {_normalize(item) for item in ingredients}
+    for card in cards:
+        _sync_recipe(db, card)
+    if cards:
+        db.commit()
 
-    all_recipes = db.query(Recipe).all()
-    candidates = filter_by_diet(all_recipes, diet)
-
-    if not candidates:
-        candidates = all_recipes
-
-    scored: list[tuple[float, Recipe]] = []
-    for recipe in candidates:
-        content_score = content_based_score(user_ingredient_set, recipe)
-
-        # --- ML HOOK ---------------------------------------------------
-        # The ML teammate implements CollaborativeModel.predict() in
-        # app/ml/hybrid_model.py. It returns a 0-1 score or None (cold
-        # start / untrained model), in which case we fall back to pure
-        # content-based scoring for this recipe.
-        collaborative_score = (
-            collaborative_model.predict(user_id, recipe.id) if user_id is not None else None
-        )
-        # -----------------------------------------------------------------
-
-        if collaborative_score is None:
-            hybrid_score = content_score
-        else:
-            hybrid_score = ALPHA * content_score + (1 - ALPHA) * collaborative_score
-
-        scored.append((hybrid_score, recipe))
-
-    scored.sort(key=lambda pair: pair[0], reverse=True)
-
-    top_recipes = scored[:top_n]
-
-    results: list[RecipeRecommendation] = []
-    for score, recipe in top_recipes:
-        results.append(
-            RecipeRecommendation(
-                id=recipe.id,
-                name=recipe.name,
-                image=recipe.image,
-                calories=recipe.calories,
-                cookingTime=recipe.cooking_time,
-                ingredients=recipe.ingredients,
-                instructions=recipe.instructions,
-                diet=recipe.diet,
-                matchPercentage=round(score * 100),
-                missingIngredients=missing_ingredients(user_ingredient_set, recipe),
-            )
-        )
-
-    return results
+    return [_to_recommendation(card) for card in cards]

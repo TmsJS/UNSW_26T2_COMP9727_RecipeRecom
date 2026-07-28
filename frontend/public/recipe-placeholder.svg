@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 600" role="img" aria-labelledby="title description">
+  <title id="title">Recipe placeholder</title>
+  <desc id="description">A simple bowl and leaf illustration for recipes without a photograph.</desc>
+  <rect width="900" height="600" fill="#fff5ee"/>
+  <circle cx="450" cy="290" r="190" fill="#e8f2e7"/>
+  <path d="M280 300h340c-12 120-76 190-170 190s-158-70-170-190Z" fill="#c96f4b"/>
+  <path d="M320 300c42 46 218 46 260 0" fill="none" stroke="#8f452b" stroke-width="20" stroke-linecap="round"/>
+  <path d="M450 260c-10-85 32-140 116-150-2 82-42 132-116 150Z" fill="#2f6f3e"/>
+  <path d="M450 260c-42-70-103-96-176-66 38 68 95 93 176 66Z" fill="#68a875"/>
+</svg>

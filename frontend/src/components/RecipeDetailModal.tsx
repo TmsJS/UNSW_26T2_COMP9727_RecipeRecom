@@ -81,8 +81,6 @@ export default function RecipeDetailModal({
 
   useEffect(() => {
     let isMounted = true;
-    setIsLoading(true);
-    setLoadError("");
 
     Promise.all([getRecipe(recipeId), getRatings(recipeId)])
       .then(([recipeDetail, recipeRatings]) => {

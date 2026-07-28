@@ -24,3 +24,12 @@ class User(Base):
     search_history = relationship(
         "SearchHistory", back_populates="user", cascade="all, delete-orphan"
     )
+    study_sessions = relationship(
+        "StudySession", back_populates="user", cascade="all, delete-orphan"
+    )
+    study_response = relationship(
+        "StudyResponse",
+        back_populates="user",
+        cascade="all, delete-orphan",
+        uselist=False,
+    )
