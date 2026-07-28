@@ -10,6 +10,7 @@ import {
   CirclePlus,
   ClipboardCheck,
   Clock3,
+  Heart,
   LogOut,
   Menu,
   RotateCcw,
@@ -31,8 +32,10 @@ import {
 
 import RecipeDetailModal from "./components/RecipeDetailModal";
 import HistoryPage from "./pages/History";
+import LikedRecipes from "./pages/LikedRecipes";
 import LoginPage from "./pages/Login";
 import Recommendations from "./pages/Recommendations";
+import SettingsPage from "./pages/Settings";
 import UserStudy from "./pages/UserStudy";
 
 import {
@@ -52,10 +55,59 @@ import type {
   DietPreference,
   SearchHistoryItem,
 } from "./types/searchHistory";
+import type { FrontendSettings } from "./types/settings";
 
 type DietType = DietPreference;
 
 type Screen = "search" | "recommendations";
+
+const likedRecipesStorageKey = (userId: number): string =>
+  `fridgefind-liked-recipes:${userId}`;
+
+const settingsStorageKey = (userId: number): string =>
+  `fridgefind-settings:${userId}`;
+
+const defaultSettings = (user: AuthUser): FrontendSettings => ({
+  displayName: user.name,
+  defaultDiet: "All Recipes",
+  preferredCuisine: "No preference",
+  maximumCookingTime: "No limit",
+  avoidedIngredients: "",
+  appearance: "light",
+});
+
+const loadSettings = (user: AuthUser): FrontendSettings => {
+  const defaults = defaultSettings(user);
+
+  try {
+    const storedValue = localStorage.getItem(settingsStorageKey(user.id));
+    if (!storedValue) return defaults;
+
+    const parsedValue = JSON.parse(storedValue) as Partial<FrontendSettings>;
+    return { ...defaults, ...parsedValue };
+  } catch {
+    return defaults;
+  }
+};
+
+const loadLikedRecipes = (userId: number): Recipe[] => {
+  try {
+    const storedValue = localStorage.getItem(likedRecipesStorageKey(userId));
+    if (!storedValue) return [];
+
+    const parsedValue: unknown = JSON.parse(storedValue);
+    if (!Array.isArray(parsedValue)) return [];
+
+    return parsedValue.filter(
+      (recipe): recipe is Recipe =>
+        typeof recipe === "object" &&
+        recipe !== null &&
+        typeof (recipe as { id?: unknown }).id === "number",
+    );
+  } catch {
+    return [];
+  }
+};
 
 const searchDietOptions: DietType[] = [
   "All Recipes",
@@ -123,6 +175,13 @@ function RecipeFinder({ user, onLogout }: RecipeFinderProps) {
   const navigate = useNavigate();
   const isHistoryPage =
     useMatch({ path: "/history", end: true }) !== null;
+  const isLikedRecipesPage =
+    useMatch({ path: "/liked-recipes", end: true }) !== null;
+  const isSettingsPage =
+    useMatch({ path: "/settings", end: true }) !== null;
+  const [settings, setSettings] = useState<FrontendSettings>(() =>
+    loadSettings(user),
+  );
   const [selectedDiet, setSelectedDiet] =
     useState<DietType>("All Recipes");
 
@@ -132,6 +191,9 @@ function RecipeFinder({ user, onLogout }: RecipeFinderProps) {
   const [ingredientInput, setIngredientInput] = useState("");
   const [ingredients, setIngredients] = useState<string[]>([]);
   const [displayedRecipes, setDisplayedRecipes] = useState<Recipe[]>([]);
+  const [likedRecipes, setLikedRecipes] = useState<Recipe[]>(() =>
+    loadLikedRecipes(user.id),
+  );
   const [searchHistory, setSearchHistory] = useState<SearchHistoryItem[]>([]);
   const [historyStatusMessage, setHistoryStatusMessage] = useState("");
   const [isSearching, setIsSearching] = useState(false);
@@ -140,9 +202,7 @@ function RecipeFinder({ user, onLogout }: RecipeFinderProps) {
   const [selectedQuickFilters, setSelectedQuickFilters] = useState<
     QuickFilter[]
   >([]);
-  const [viewingRecipeId, setViewingRecipeId] = useState<number | null>(
-    null,
-  );
+  const [viewingRecipe, setViewingRecipe] = useState<Recipe | null>(null);
 
   const [isSidebarOpen, setIsSidebarOpen] = useState(false);
   const mainContentRef = useRef<HTMLElement>(null);
@@ -171,7 +231,32 @@ function RecipeFinder({ user, onLogout }: RecipeFinderProps) {
   useEffect(() => {
     mainContentRef.current?.scrollTo({ top: 0, behavior: "auto" });
     pageHeadingRef.current?.focus({ preventScroll: true });
-  }, [currentScreen, isHistoryPage]);
+  }, [
+    currentScreen,
+    isHistoryPage,
+    isLikedRecipesPage,
+    isSettingsPage,
+  ]);
+
+  useEffect(() => {
+    document.documentElement.classList.toggle(
+      "dark",
+      settings.appearance === "dark",
+    );
+
+    return () => document.documentElement.classList.remove("dark");
+  }, [settings.appearance]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(
+        likedRecipesStorageKey(user.id),
+        JSON.stringify(likedRecipes),
+      );
+    } catch {
+      // Favourites still work for this session if storage is unavailable.
+    }
+  }, [likedRecipes, user.id]);
 
   useEffect(() => {
     if (!isSidebarOpen) {
@@ -260,8 +345,10 @@ function RecipeFinder({ user, onLogout }: RecipeFinderProps) {
     setIngredientInput("");
     setSelectedDiet("All Recipes");
     setSelectedQuickFilters([]);
+    setDisplayedRecipes([]);
     setCurrentScreen("search");
     setSearchError("");
+    setIsSearching(false);
 
     if (isSidebarOpen) {
       closeMobileSidebar();
@@ -386,9 +473,56 @@ function RecipeFinder({ user, onLogout }: RecipeFinderProps) {
   };
 
   const handleViewRecipe = (recipe: Recipe) => {
-    setViewingRecipeId(recipe.id);
+    setViewingRecipe(recipe);
   };
 
+  const toggleFavorite = (recipe: Recipe) => {
+    setLikedRecipes((currentRecipes) =>
+      currentRecipes.some((likedRecipe) => likedRecipe.id === recipe.id)
+        ? currentRecipes.filter(
+            (likedRecipe) => likedRecipe.id !== recipe.id,
+          )
+        : [recipe, ...currentRecipes],
+    );
+  };
+
+  const favoriteRecipeIds = new Set(
+    likedRecipes.map((recipe) => recipe.id),
+  );
+
+  const saveSettings = (nextSettings: FrontendSettings) => {
+    setSettings(nextSettings);
+    localStorage.setItem(
+      settingsStorageKey(user.id),
+      JSON.stringify(nextSettings),
+    );
+  };
+
+  const changeAppearance = (
+    appearance: FrontendSettings["appearance"],
+  ) => {
+    setSettings((currentSettings) => {
+      const nextSettings = { ...currentSettings, appearance };
+      localStorage.setItem(
+        settingsStorageKey(user.id),
+        JSON.stringify(nextSettings),
+      );
+      return nextSettings;
+    });
+  };
+
+  const clearLikedRecipes = () => {
+    if (
+      likedRecipes.length > 0 &&
+      window.confirm(
+        `Clear all ${likedRecipes.length} liked ${
+          likedRecipes.length === 1 ? "recipe" : "recipes"
+        }?`,
+      )
+    ) {
+      setLikedRecipes([]);
+    }
+  };
 
   const recommendationComposer = (
     <div className="rounded-[28px] border border-[#eadbd2] bg-white p-4 shadow-[0_12px_35px_rgba(79,48,35,0.10)]">
@@ -427,7 +561,7 @@ function RecipeFinder({ user, onLogout }: RecipeFinderProps) {
   );
 
   return (
-    <div className="h-screen overflow-hidden bg-[#fffaf6] text-[#2b1b13]">
+    <div className="h-screen overflow-hidden bg-[#fffaf6] text-[#2b1b13] transition-colors dark:bg-[#17130f] dark:text-[#f7eee8]">
       <div className="relative h-full overflow-hidden">
         {isSidebarOpen && (
           <button
@@ -441,7 +575,7 @@ function RecipeFinder({ user, onLogout }: RecipeFinderProps) {
         <aside
           id="app-sidebar"
           aria-label="FridgeFind navigation"
-          className={`fixed inset-y-0 left-0 z-40 flex w-72 flex-col border-r border-[#efcdbb] bg-[#ffe1cf] shadow-xl transition-transform duration-300 lg:visible lg:translate-x-0 lg:shadow-none ${
+          className={`fixed inset-y-0 left-0 z-40 flex w-72 flex-col border-r border-[#efcdbb] bg-[#ffe1cf] shadow-xl transition-transform duration-300 dark:border-[#4e4038] dark:bg-[#221b17] lg:visible lg:translate-x-0 lg:shadow-none ${
             isSidebarOpen
               ? "visible translate-x-0"
               : "invisible -translate-x-full"
@@ -502,6 +636,30 @@ function RecipeFinder({ user, onLogout }: RecipeFinderProps) {
             </NavLink>
 
             <NavLink
+              to="/liked-recipes"
+              onClick={handleHistoryNavigation}
+              aria-current={isLikedRecipesPage ? "page" : undefined}
+              className={`mt-2 flex w-full items-center gap-3 rounded-2xl px-4 py-3 text-left font-medium transition ${
+                isLikedRecipesPage
+                  ? "bg-[#f7c9ad] text-[#8f452b]"
+                  : "text-[#5f625f] hover:bg-[#ffd6bf]"
+              }`}
+            >
+              <Heart
+                size={19}
+                aria-hidden="true"
+                className={likedRecipes.length > 0 ? "fill-current" : ""}
+              />
+              <span className="min-w-0 flex-1">Liked Recipes</span>
+              <span
+                aria-label={`${likedRecipes.length} liked recipes`}
+                className="flex min-w-6 items-center justify-center rounded-full bg-[#fff5ee] px-2 py-0.5 text-xs font-bold text-[#8f452b]"
+              >
+                {likedRecipes.length}
+              </span>
+            </NavLink>
+
+            <NavLink
               to="/study"
               onClick={handleHistoryNavigation}
               className="mt-2 flex w-full items-center gap-3 rounded-2xl px-4 py-3 text-left font-medium text-[#5f625f] transition hover:bg-[#ffd6bf]"
@@ -512,15 +670,17 @@ function RecipeFinder({ user, onLogout }: RecipeFinderProps) {
 
           </nav>
 
-          <div className="mt-auto shrink-0 border-t border-[#edc7b1] p-5">
+          <div className="mt-auto shrink-0 border-t border-[#edc7b1] p-5 dark:border-[#4e4038]">
             <div className="flex min-w-0 items-center gap-3">
               <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-[#cc7045] font-semibold uppercase text-white">
-                {user.name.charAt(0) || user.email.charAt(0) || "F"}
+                {settings.displayName.charAt(0) ||
+                  user.email.charAt(0) ||
+                  "F"}
               </div>
 
               <div className="min-w-0 flex-1">
                 <p className="truncate text-sm font-semibold text-[#5e4338]">
-                  {user.name || user.email}
+                  {settings.displayName || user.email}
                 </p>
                 <p className="truncate text-xs text-[#76584b]">
                   {user.isGuest ? "Guest mode" : user.email}
@@ -529,14 +689,19 @@ function RecipeFinder({ user, onLogout }: RecipeFinderProps) {
             </div>
 
             <div className="mt-3 grid grid-cols-2 gap-2">
-              <button
-                type="button"
+              <NavLink
+                to="/settings"
+                onClick={handleHistoryNavigation}
                 aria-label="Settings"
-                className="flex min-h-10 items-center justify-center gap-2 rounded-xl text-sm font-medium text-[#76584b] transition hover:bg-[#ffd5bd] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#8f452b]"
+                className={`flex min-h-10 items-center justify-center gap-2 rounded-xl text-sm font-medium transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#8f452b] ${
+                  isSettingsPage
+                    ? "bg-[#f7c9ad] text-[#8f452b]"
+                    : "text-[#76584b] hover:bg-[#ffd5bd] dark:text-[#c9b8ad] dark:hover:bg-[#332a25]"
+                }`}
               >
                 <Settings size={17} aria-hidden="true" />
                 Settings
-              </button>
+              </NavLink>
 
               <button
                 type="button"
@@ -555,7 +720,7 @@ function RecipeFinder({ user, onLogout }: RecipeFinderProps) {
           inert={isSidebarOpen ? true : undefined}
           className="flex h-screen min-w-0 flex-col overflow-y-auto overscroll-y-contain lg:ml-72"
         >
-          <header className="sticky top-0 z-20 flex h-20 shrink-0 items-center justify-between border-b border-[#f0ddd3] bg-[#fffaf7] px-5 md:px-10">
+          <header className="sticky top-0 z-20 flex h-20 shrink-0 items-center justify-between border-b border-[#f0ddd3] bg-[#fffaf7] px-5 transition-colors dark:border-[#4e4038] dark:bg-[#1e1916] md:px-10">
             <div className="flex items-center gap-3">
               <button
                 ref={menuButtonRef}
@@ -575,12 +740,22 @@ function RecipeFinder({ user, onLogout }: RecipeFinderProps) {
                   tabIndex={-1}
                   className="font-semibold text-[#76584b] focus:outline-none"
                 >
-                  {isHistoryPage ? "Search History" : "Recipe Finder"}
+                  {isHistoryPage
+                    ? "Search History"
+                    : isLikedRecipesPage
+                      ? "Liked Recipes"
+                      : isSettingsPage
+                        ? "Settings"
+                      : "Recipe Finder"}
                 </h1>
 
                 <p className="text-xs text-[#76584b]">
                   {isHistoryPage
                     ? "Review your previous recipe searches"
+                    : isLikedRecipesPage
+                      ? "Your saved recipes in one place"
+                      : isSettingsPage
+                        ? "Manage your profile and recipe preferences"
                     : currentScreen === "recommendations"
                     ? `${displayedRecipes.length} recipes matched · ${selectedDiet}`
                     : "Find meals from ingredients you already have"}
@@ -611,6 +786,24 @@ function RecipeFinder({ user, onLogout }: RecipeFinderProps) {
               onClear={handleClearSearchHistory}
               statusMessage={historyStatusMessage}
             />
+          ) : isLikedRecipesPage ? (
+            <LikedRecipes
+              recipes={likedRecipes}
+              onStartSearch={resetSearch}
+              onToggleFavorite={toggleFavorite}
+              onViewRecipe={handleViewRecipe}
+            />
+          ) : isSettingsPage ? (
+            <SettingsPage
+              user={user}
+              settings={settings}
+              searchCount={searchHistory.length}
+              likedCount={likedRecipes.length}
+              onSave={saveSettings}
+              onAppearanceChange={changeAppearance}
+              onClearHistory={handleClearSearchHistory}
+              onClearLikedRecipes={clearLikedRecipes}
+            />
           ) : currentScreen === "recommendations" ? (
             <Recommendations
               recipes={displayedRecipes}
@@ -618,6 +811,8 @@ function RecipeFinder({ user, onLogout }: RecipeFinderProps) {
               selectedDiet={selectedDiet}
               composer={recommendationComposer}
               onBack={() => setCurrentScreen("search")}
+              favoriteRecipeIds={favoriteRecipeIds}
+              onToggleFavorite={toggleFavorite}
               onViewRecipe={handleViewRecipe}
             />
           ) : (
@@ -803,11 +998,13 @@ function RecipeFinder({ user, onLogout }: RecipeFinderProps) {
         </main>
       </div>
 
-      {viewingRecipeId !== null && (
+      {viewingRecipe !== null && (
         <RecipeDetailModal
-          key={viewingRecipeId}
-          recipeId={viewingRecipeId}
-          onClose={() => setViewingRecipeId(null)}
+          key={viewingRecipe.id}
+          recipeId={viewingRecipe.id}
+          isFavorite={favoriteRecipeIds.has(viewingRecipe.id)}
+          onToggleFavorite={() => toggleFavorite(viewingRecipe)}
+          onClose={() => setViewingRecipe(null)}
         />
       )}
     </div>
@@ -892,6 +1089,8 @@ function App() {
       <Route element={<RequireAuth user={user} />}>
         <Route path="/recipes" element={recipeFinder} />
         <Route path="/history" element={recipeFinder} />
+        <Route path="/liked-recipes" element={recipeFinder} />
+        <Route path="/settings" element={recipeFinder} />
         <Route path="/study" element={<UserStudy />} />
       </Route>
 

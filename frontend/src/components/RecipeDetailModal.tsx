@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { Star, X } from "lucide-react";
+import { Heart, Star, X } from "lucide-react";
 
 import {
   ApiError,
@@ -12,6 +12,8 @@ import {
 
 type RecipeDetailModalProps = {
   recipeId: number;
+  isFavorite: boolean;
+  onToggleFavorite: () => void;
   onClose: () => void;
 };
 
@@ -63,6 +65,8 @@ function StarInput({
 
 export default function RecipeDetailModal({
   recipeId,
+  isFavorite,
+  onToggleFavorite,
   onClose,
 }: RecipeDetailModalProps) {
   const [recipe, setRecipe] = useState<RecipeDetail | null>(null);
@@ -194,15 +198,38 @@ export default function RecipeDetailModal({
           >
             {recipe?.name ?? "Recipe details"}
           </h2>
-          <button
-            ref={closeButtonRef}
-            type="button"
-            onClick={onClose}
-            aria-label="Close recipe details"
-            className="flex h-10 w-10 items-center justify-center rounded-full text-[#76584b] transition hover:bg-[#f7e8df] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#8f452b]"
-          >
-            <X size={20} />
-          </button>
+          <div className="flex shrink-0 items-center gap-2">
+            <button
+              type="button"
+              onClick={onToggleFavorite}
+              aria-pressed={isFavorite}
+              aria-label={
+                isFavorite
+                  ? "Remove recipe from liked recipes"
+                  : "Add recipe to liked recipes"
+              }
+              className={`flex h-10 w-10 items-center justify-center rounded-full transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#8f452b] ${
+                isFavorite
+                  ? "bg-[#fde9e2] text-[#b84f3a]"
+                  : "text-[#76584b] hover:bg-[#f7e8df]"
+              }`}
+            >
+              <Heart
+                size={20}
+                aria-hidden="true"
+                className={isFavorite ? "fill-current" : ""}
+              />
+            </button>
+            <button
+              ref={closeButtonRef}
+              type="button"
+              onClick={onClose}
+              aria-label="Close recipe details"
+              className="flex h-10 w-10 items-center justify-center rounded-full text-[#76584b] transition hover:bg-[#f7e8df] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#8f452b]"
+            >
+              <X size={20} />
+            </button>
+          </div>
         </div>
 
         <div className="px-6 py-5">

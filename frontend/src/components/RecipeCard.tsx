@@ -1,6 +1,7 @@
 import {
   Clock3,
   Flame,
+  Heart,
   ListChecks,
   ShoppingBasket,
 } from "lucide-react";
@@ -10,6 +11,8 @@ type RecipeCardProps = {
   recipe: Recipe;
   rank?: number;
   featured?: boolean;
+  isFavorite: boolean;
+  onToggleFavorite: (recipe: Recipe) => void;
   onViewRecipe: (recipe: Recipe) => void;
 };
 
@@ -17,6 +20,8 @@ export default function RecipeCard({
   recipe,
   rank,
   featured = false,
+  isFavorite,
+  onToggleFavorite,
   onViewRecipe,
 }: RecipeCardProps) {
   return (
@@ -38,6 +43,27 @@ export default function RecipeCard({
             </h3>
           </div>
           <div className="flex flex-wrap justify-end gap-2">
+            <button
+              type="button"
+              onClick={() => onToggleFavorite(recipe)}
+              aria-pressed={isFavorite}
+              aria-label={
+                isFavorite
+                  ? `Remove ${recipe.name} from liked recipes`
+                  : `Add ${recipe.name} to liked recipes`
+              }
+              className={`flex h-8 w-8 items-center justify-center rounded-full border transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#8f452b] focus-visible:ring-offset-2 ${
+                isFavorite
+                  ? "border-[#d98b75] bg-[#fde9e2] text-[#b84f3a]"
+                  : "border-[#eadbd2] bg-white text-[#80695d] hover:border-[#d98b75] hover:text-[#b84f3a]"
+              }`}
+            >
+              <Heart
+                size={17}
+                aria-hidden="true"
+                className={isFavorite ? "fill-current" : ""}
+              />
+            </button>
             <span className="rounded-full bg-[#2f6f3e] px-3 py-1.5 text-xs font-bold text-white">
               {recipe.matchPercentage}% match
             </span>
