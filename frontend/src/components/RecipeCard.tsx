@@ -35,7 +35,7 @@ export default function RecipeCard({
           <div className="min-w-0 flex-1">
             {rank !== undefined && (
               <p className="mb-2 text-xs font-bold uppercase tracking-[0.16em] text-[#8f452b]">
-                {rank === 1 ? "Best match · Rank 1" : `Rank ${rank}`}
+                {rank === 1 ? "Top recommendation · Rank 1" : `Rank ${rank}`}
               </p>
             )}
             <h3 className={`${featured ? "text-2xl md:text-3xl" : "text-xl"} font-bold text-[#2b1b13]`}>
@@ -64,8 +64,12 @@ export default function RecipeCard({
                 className={isFavorite ? "fill-current" : ""}
               />
             </button>
-            <span className="rounded-full bg-[#2f6f3e] px-3 py-1.5 text-xs font-bold text-white">
-              {recipe.matchPercentage}% match
+            <span
+              className="rounded-full bg-[#2f6f3e] px-3 py-1.5 text-xs font-bold text-white"
+              aria-label={`Ingredient coverage: ${recipe.matchPercentage} percent on hand`}
+              title="Percentage of this recipe's ingredients already on hand"
+            >
+              {recipe.matchPercentage}% on hand
             </span>
             <span className="rounded-full bg-[#fff0e7] px-3 py-1.5 text-xs font-semibold text-[#72584b]">
               {recipe.diet}

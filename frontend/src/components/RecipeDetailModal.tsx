@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Heart, Star, X } from "lucide-react";
 
 import {
@@ -13,9 +13,18 @@ import {
 type RecipeDetailModalProps = {
   recipeId: number;
   isFavorite: boolean;
+  /**
+   * Ingredients the user does not have on hand, from the search that surfaced
+   * this recipe. Empty when the recipe is opened outside a search (e.g. from
+   * liked recipes), in which case every ingredient renders as "on hand".
+   */
+  missingIngredients?: string[];
   onToggleFavorite: () => void;
   onClose: () => void;
 };
+
+const normalizeIngredient = (ingredient: string) =>
+  ingredient.trim().toLowerCase();
 
 
 function StarInput({
@@ -66,6 +75,7 @@ function StarInput({
 export default function RecipeDetailModal({
   recipeId,
   isFavorite,
+  missingIngredients = [],
   onToggleFavorite,
   onClose,
 }: RecipeDetailModalProps) {
@@ -82,6 +92,11 @@ export default function RecipeDetailModal({
 
   const dialogRef = useRef<HTMLDivElement>(null);
   const closeButtonRef = useRef<HTMLButtonElement>(null);
+
+  const missingLookup = useMemo(
+    () => new Set(missingIngredients.map(normalizeIngredient)),
+    [missingIngredients],
+  );
 
   useEffect(() => {
     let isMounted = true;
@@ -271,18 +286,49 @@ export default function RecipeDetailModal({
               </div>
 
               <div className="mt-6">
-                <h3 className="text-sm font-bold uppercase tracking-[0.14em] text-[#6d5145]">
-                  Ingredients
-                </h3>
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <h3 className="text-sm font-bold uppercase tracking-[0.14em] text-[#6d5145]">
+                    Ingredients
+                  </h3>
+                  {missingLookup.size > 0 && (
+                    <div className="flex items-center gap-3 text-xs text-[#76584b]">
+                      <span className="flex items-center gap-1.5">
+                        <span
+                          aria-hidden="true"
+                          className="h-2.5 w-2.5 rounded-full bg-[#7fae86]"
+                        />
+                        On hand
+                      </span>
+                      <span className="flex items-center gap-1.5">
+                        <span
+                          aria-hidden="true"
+                          className="h-2.5 w-2.5 rounded-full bg-[#d98b75]"
+                        />
+                        Missing
+                      </span>
+                    </div>
+                  )}
+                </div>
                 <ul className="mt-3 flex flex-wrap gap-2">
-                  {recipe.ingredients.map((ingredient) => (
-                    <li
-                      key={ingredient}
-                      className="rounded-full bg-[#e8f2e7] px-3 py-1.5 text-sm font-medium text-[#316b3c]"
-                    >
-                      {ingredient}
-                    </li>
-                  ))}
+                  {recipe.ingredients.map((ingredient) => {
+                    const isMissing = missingLookup.has(
+                      normalizeIngredient(ingredient),
+                    );
+
+                    return (
+                      <li
+                        key={ingredient}
+                        className={`rounded-full px-3 py-1.5 text-sm font-medium ${
+                          isMissing
+                            ? "border border-[#e3a48d] bg-[#fdeee8] text-[#a95d3e]"
+                            : "bg-[#e8f2e7] text-[#316b3c]"
+                        }`}
+                      >
+                        {ingredient}
+                        {isMissing && <span className="sr-only"> (missing)</span>}
+                      </li>
+                    );
+                  })}
                 </ul>
               </div>
 

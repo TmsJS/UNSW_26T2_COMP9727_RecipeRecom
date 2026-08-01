@@ -757,7 +757,7 @@ function RecipeFinder({ user, onLogout }: RecipeFinderProps) {
                       : isSettingsPage
                         ? "Manage your profile and recipe preferences"
                     : currentScreen === "recommendations"
-                    ? `${displayedRecipes.length} recipes matched · ${selectedDiet}`
+                    ? `${displayedRecipes.length} recommendations · ${selectedDiet}`
                     : "Find meals from ingredients you already have"}
                 </p>
               </div>
@@ -1003,6 +1003,7 @@ function RecipeFinder({ user, onLogout }: RecipeFinderProps) {
           key={viewingRecipe.id}
           recipeId={viewingRecipe.id}
           isFavorite={favoriteRecipeIds.has(viewingRecipe.id)}
+          missingIngredients={viewingRecipe.missingIngredients}
           onToggleFavorite={() => toggleFavorite(viewingRecipe)}
           onClose={() => setViewingRecipe(null)}
         />

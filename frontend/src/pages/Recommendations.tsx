@@ -69,11 +69,11 @@ export default function Recommendations({
                   aria-live="polite"
                   className="rounded font-semibold text-[#6d5145] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2f6f3e]"
                 >
-                  Found {visibleRecipes.length} matching recipes
+                  Top {visibleRecipes.length} recommendations
                 </h2>
                 <p className="mt-1 text-sm text-[#76584b]">
-                  Ranked by how well each recipe fits your ingredients and
-                  preferences.
+                  Ranked by ingredient importance and your preferences. “On
+                  hand” shows coverage, not the ranking score.
                 </p>
               </div>
 
