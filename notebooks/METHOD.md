@@ -2,8 +2,8 @@
 
 The development history of the recommendation pipeline: what was built, what was
 tried and discarded, and the evidence behind each decision. The research record
-itself is `Recipe_v3.ipynb`; the production translation is `../recsys/` (see
-`../HANDOFF.md`).
+itself is `Recipe_v3.ipynb`; the production translation is
+`../backend/recsys/` (see `../backend/README.md`).
 
 ## TL;DR (the 30-second version)
 
@@ -147,8 +147,8 @@ the 0.0495 baseline; SVD and kNN fall below it.)*
 ## 6. What was kept, what was discarded, and why
 
 - **Dropped: item-kNN.** Its lead was entirely a sampling artifact; under fair
-  evaluation it was the worst model. (HANDOFF explicitly warns against
-  resurrecting it without re-running the fair evaluation.)
+  evaluation it was the worst model. Do not resurrect it without re-running
+  the fair evaluation.
 - **Dropped: rating accuracy (RMSE/MAE) as the model-selection target.** It
   anti-correlated with ranking quality here.
 - **Dropped: pure CF (alpha = 0).** Clearly the worst point in the alpha sweep.
@@ -164,17 +164,17 @@ the 0.0495 baseline; SVD and kNN fall below it.)*
   alpha=0.75 (25% CF) even edging out pure content (alpha=1.0), while pure CF
   (alpha=0) is worst. CF is near-useless on this dataset (99.998%
   sparse; 73% of users rated exactly once), but the slot is retained because it
-  becomes useful once our own users generate dense feedback via `/feedback` +
-  retraining.
+  becomes useful once our own users generate dense feedback. That path is
+  in-app ratings -> SQLite `ratings` table -> `export_feedback.py` -> JSONL ->
+  `train.py`; there is no online learning.
 - **Added as benchmarks: NCF and DeepFM.** Both neural models beat the random 
   baseline (NCF: HitRate@5 = 0.068, DeepFM: 0.060) but neither closes the gap 
   with content-based matching (0.092). The bottleneck is data sparsity — 99.998% 
   sparse matrix, 73% of users with a single rating — not model capacity. 
 
-## 7. Productionisation (`../recsys/`) — deltas from the notebook
+## 7. Productionisation (`../backend/recsys/`) — deltas from the notebook
 
-Three deliberate serving-time changes, documented in `../HANDOFF.md`
-("Serving-time deviations from the notebook"):
+Three deliberate serving-time changes, described in `../backend/README.md`:
 
 1. alpha floor raised 0.3 -> 0.75, per the evidence above;
 2. `MIN_INGREDIENTS = 4` guardrail — the notebook's own demo showed
@@ -189,5 +189,10 @@ Three deliberate serving-time changes, documented in `../HANDOFF.md`
   validated by the feedback loop, not these numbers.
 - The final ranking is by IDF-weighted score, so a lower-coverage card can
   legitimately outrank a higher-coverage one ("ranked by relevance").
-- Diet labels are tag-only and unverified — see "Known limitations / future
-  work" in `../HANDOFF.md`.
+- Diet labels are tag-only and unverified: they come straight from Food.com's
+  crowd-sourced tags, so they should not be relied on for a genuine dietary
+  restriction.
+- The synthetic persona demo in `../backend/demo/` validates system mechanics
+  only. Its personas are fabricated, so it shows that the
+  feedback-to-retraining-to-personalization path works; it says nothing about
+  real-world recommendation quality and is not user-study evidence.

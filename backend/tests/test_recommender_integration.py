@@ -1,5 +1,9 @@
 """Integration tests for the recsys-to-application adapter."""
 
+import json
+import os
+import subprocess
+import sys
 from collections.abc import Generator
 from pathlib import Path
 from typing import Any
@@ -22,8 +26,11 @@ from app.services.recommender import (
     PLACEHOLDER_IMAGE,
     recommend,
     to_model_diet,
+    to_model_user_id,
 )
 from recsys import config
+
+BACKEND_DIR = Path(__file__).resolve().parent.parent
 
 
 SAMPLE_CARD: dict[str, Any] = {
@@ -186,3 +193,44 @@ def test_rating_feedback_uses_isolated_model_user_id(
     assert f'"user_id": {MODEL_USER_ID_OFFSET + 7}' in event
     assert '"recipe_id": 112374' in event
     assert '"rating": 5' in event
+
+
+# ------------------------------------------- shared configuration (Phase 1)
+def test_adapter_and_recsys_share_one_model_user_id_offset() -> None:
+    # Training and serving drifting apart here would silently disable
+    # personalization for every application user.
+    assert MODEL_USER_ID_OFFSET == config.MODEL_USER_ID_OFFSET
+    assert to_model_user_id(7) == 10_000_000_007
+    assert to_model_user_id(None) is None
+
+
+def _config_paths_in_fresh_process(env: dict[str, str]) -> dict[str, str]:
+    """Import recsys.config in a subprocess, because the module reads the
+    environment once at import time and pytest has already imported it."""
+    script = (
+        "import json;from recsys import config;"
+        "print(json.dumps({'feedback': str(config.FEEDBACK_PATH),"
+        "'data': str(config.DATA_DIR)}))"
+    )
+    result = subprocess.run(
+        [sys.executable, "-c", script],
+        cwd=BACKEND_DIR,
+        env=env,
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+    return json.loads(result.stdout)
+
+
+def test_default_feedback_path_is_unchanged() -> None:
+    env = {k: v for k, v in os.environ.items() if k != "RECSYS_FEEDBACK_PATH"}
+    paths = _config_paths_in_fresh_process(env)
+    assert paths["feedback"] == str(Path(paths["data"]) / "feedback.jsonl")
+
+
+def test_feedback_path_env_override_is_honoured(tmp_path: Path) -> None:
+    override = tmp_path / "demo-data" / "feedback.jsonl"
+    env = dict(os.environ, RECSYS_FEEDBACK_PATH=str(override))
+    paths = _config_paths_in_fresh_process(env)
+    assert paths["feedback"] == str(override)

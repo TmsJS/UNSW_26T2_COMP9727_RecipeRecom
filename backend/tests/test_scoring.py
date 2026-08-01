@@ -1,11 +1,11 @@
-"""Pins the settled scoring maths (HANDOFF: "treat the scoring as settled").
+"""Pins the settled scoring maths.
 
 Pure functions only -- no dataset, no artifacts, no NLTK download needed.
 Run from backend/:  python -m pytest
 
 If one of these fails, either the scoring changed by accident (revert it) or it
 changed deliberately with new evidence (update the pinned values AND the offline
-evaluation the HANDOFF cites).
+evaluation in notebooks/METHOD.md that justifies them).
 """
 import numpy as np
 import pytest
@@ -45,8 +45,8 @@ def test_missing_penalty_applied_beyond_threshold():
 
 
 def test_distinctive_match_outranks_staple_match():
-    # The documented behaviour behind HANDOFF gotcha 2: a lower-coverage recipe
-    # can outrank a higher-coverage one when its matched ingredients are rarer.
+    # Documented behaviour: a lower-coverage recipe can outrank a
+    # higher-coverage one when its matched ingredients are rarer.
     recipe = {"salt", "butter", "saffron"}
     cov_staples, content_staples, _, _ = calculate_match({"salt", "butter"}, recipe, IDF)
     cov_rare, content_rare, _, _ = calculate_match({"saffron"}, recipe, IDF)

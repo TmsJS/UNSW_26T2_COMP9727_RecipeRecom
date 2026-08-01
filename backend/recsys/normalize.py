@@ -3,7 +3,7 @@
 CRITICAL: this must be byte-identical between training and serving. If the
 offline pipeline lemmatises "eggs" -> "egg" but the API does not, user input
 silently stops matching anything. That is why it lives in one module that both
-train.py and serve.py import.
+train.py and recsys.engine import.
 """
 import functools
 
@@ -23,8 +23,8 @@ _lem = WordNetLemmatizer()
 def ensure_nltk() -> None:
     """Download the WordNet data the lemmatiser needs. Safe to call repeatedly.
 
-    Call this once at process start (train.py and serve.py both do). In a
-    container, run it at BUILD time so the first request isn't blocked on a
+    Call this once at process start (train.py and app.main's startup both do).
+    In a container, run it at BUILD time so the first request isn't blocked on a
     network download.
     """
     resources = {

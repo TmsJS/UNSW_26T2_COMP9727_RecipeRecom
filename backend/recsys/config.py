@@ -28,7 +28,14 @@ RECIPES_CSV = DATA_DIR / "RAW_recipes.csv"
 INTERACTIONS_CSV = DATA_DIR / "RAW_interactions.csv"
 
 # Ratings collected from our own users; folded in on the next retrain.
-FEEDBACK_PATH = DATA_DIR / "feedback.jsonl"
+# RECSYS_FEEDBACK_PATH overrides this independently of DATA_DIR, so a demo run
+# can reuse the large raw CSVs while writing its feedback somewhere isolated.
+FEEDBACK_PATH = Path(os.getenv("RECSYS_FEEDBACK_PATH", DATA_DIR / "feedback.jsonl"))
+
+# Application user IDs are shifted into their own namespace before they reach
+# the model, so they can never collide with historical Food.com user IDs.
+# Training and serving must agree on this value, hence it lives here.
+MODEL_USER_ID_OFFSET = 10_000_000_000
 
 # --- Cleaning (mirrors the validated notebook pipeline) ---------------------
 MAX_MINUTES = 300
@@ -66,8 +73,8 @@ ALPHA_FLOOR = 0.75
 # Only the top-N content matches get a CF score (CF is the expensive part: the
 # notebook scored and min-max normalised over the whole filtered catalogue, but
 # ~20k surprise predict() calls per query would cost seconds against the ~13 ms
-# budget). A latency approximation, not evaluated offline -- see HANDOFF.md,
-# "Serving-time deviations from the notebook".
+# budget). A latency approximation, not evaluated offline -- see the
+# "Serving-time deviations from the notebook" section of notebooks/METHOD.md.
 CF_SHORTLIST = 200
 
 # Upper bound on candidates pulled from the inverted index per query.

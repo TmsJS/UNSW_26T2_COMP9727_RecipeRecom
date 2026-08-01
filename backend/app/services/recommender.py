@@ -14,9 +14,11 @@ from sqlalchemy.orm import Session
 
 from app.models.recipe import Recipe
 from app.schemas.recipe import RecipeRecommendation
+from recsys import config
 from recsys.engine import Recommender
 
-MODEL_USER_ID_OFFSET = 10_000_000_000
+# Re-exported from recsys.config so training and serving cannot drift apart.
+MODEL_USER_ID_OFFSET = config.MODEL_USER_ID_OFFSET
 PLACEHOLDER_IMAGE = "/recipe-placeholder.svg"
 
 DIET_MAP = {

@@ -1,6 +1,10 @@
-"""Recipe rating/review endpoints. This is the live in-app source of
-user-item interaction data the ML teammate's collaborative model can be
-trained on (see app/models/rating.py and app/ml/README.md)."""
+"""Recipe rating/review endpoints.
+
+This is the live in-app source of the user-item interaction data the
+collaborative half of the recommender is trained on. A rating written here does
+NOT change the model immediately: it is stored in SQLite, exported to JSONL by
+export_feedback.py, and only affects ranking after the next `python train.py`.
+See backend/README.md, "How ratings reach the model"."""
 
 import logging
 

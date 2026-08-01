@@ -131,7 +131,24 @@ class Recommender:
         "non-vegetarian": "Non-Vegetarian",
     }
 
-    def _card(self, row: tuple, score: float, alpha: float) -> dict:
+    def _card(
+        self,
+        row: tuple,
+        *,
+        content_score: float,
+        cf_score: Optional[float],
+        hybrid_score: float,
+        alpha: float,
+        history_count: int,
+        personalized: bool,
+    ) -> dict:
+        """Build one recipe card.
+
+        The diagnostic keys (content_score, cf_score, hybrid_score,
+        history_count, personalized) exist so the demo and tests can prove which
+        ranking path ran. They are internal: the API schema does not expose them.
+        Values are plain Python scalars so the cards stay JSON-serialisable.
+        """
         rid, coverage, _content, matched, missing = row
         r = self.df.loc[rid]
         return {
@@ -146,8 +163,17 @@ class Recommender:
             "calories": float(r["calories"]),
             "minutes": int(r["minutes"]),
             "steps": list(r["steps"]),
-            "score": round(float(score), 4),
+            # `score` is the historical name for the final ranking score; kept
+            # so existing callers keep working. `hybrid_score` is the same value.
+            "score": round(float(hybrid_score), 4),
+            "content_score": round(float(content_score), 4),
+            # None (not 0.0) when CF never ran -- 0.0 would read as "CF scored
+            # this recipe lowest", which is a different claim entirely.
+            "cf_score": None if cf_score is None else round(float(cf_score), 4),
+            "hybrid_score": round(float(hybrid_score), 4),
             "alpha": round(float(alpha), 2),
+            "history_count": int(history_count),
+            "personalized": bool(personalized),
         }
 
     # -------------------------------------------------------------- public
@@ -167,7 +193,13 @@ class Recommender:
             raise ValueError(
                 f"unknown diet {diet!r}; expected one of {sorted(self.diet_ids)}"
             )
-        top_n = top_n or config.TOP_N
+        top_n = config.TOP_N if top_n is None else top_n
+        if (
+            not isinstance(top_n, int)
+            or isinstance(top_n, bool)
+            or not 1 <= top_n <= 20
+        ):
+            raise ValueError("top_n must be an integer between 1 and 20")
 
         user_set = norm_ing_set(ingredients)
         if not user_set:
@@ -198,11 +230,28 @@ class Recommender:
         alpha = adaptive_alpha(n_hist)
 
         content_norm = minmax([r[2] for r in rows])
-        if user_id is None or alpha >= 1.0:
-            scores = content_norm  # cold start: pure ingredient matching
-        else:
+
+        # CF only runs for a user the trained artifact actually knows. A guest,
+        # or a user whose ratings have not been retrained in yet, gets alpha 1.0
+        # and never reaches the SVD model at all.
+        personalized = n_hist > 0 and alpha < 1.0
+        if personalized:
             cf_norm = minmax([self._cf_score(user_id, r[0]) for r in rows])
             scores = alpha * content_norm + (1.0 - alpha) * cf_norm
+        else:
+            cf_norm = None
+            scores = content_norm  # cold start: pure ingredient matching
 
         order = np.argsort(-scores)[:top_n]
-        return [self._card(rows[i], scores[i], alpha) for i in order]
+        return [
+            self._card(
+                rows[i],
+                content_score=content_norm[i],
+                cf_score=None if cf_norm is None else cf_norm[i],
+                hybrid_score=scores[i],
+                alpha=alpha,
+                history_count=n_hist,
+                personalized=personalized,
+            )
+            for i in order
+        ]

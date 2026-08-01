@@ -25,7 +25,7 @@ SQLAlchemy==2.0.51
 
 # Verified working on macOS arm64 / Python 3.12 with:
 # pandas 3.0.3, numpy 2.5.1, scipy 1.18.0, scikit-surprise 1.1.5
-# Full pipeline (train.py + serve.py) was run end-to-end against this set.
+# Full pipeline (train.py + the FastAPI app) was run end-to-end against this set.
 # Recommendation model and training pipeline
 pandas==3.0.3
 numpy==2.5.1

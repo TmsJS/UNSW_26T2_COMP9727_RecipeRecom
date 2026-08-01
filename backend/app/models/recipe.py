@@ -1,9 +1,10 @@
 """Recipe model.
 
 `ingredients` / `instructions` / `tags` are stored as JSON lists so we don't
-need extra join tables for this project's scope. The ML teammate's data
-loader (see app/ml/data_loader.py) is expected to populate this table from
-the Food.com dataset using the same shape.
+need extra join tables for this project's scope. This table is a CACHE, not the
+recommender's catalogue: rows are written by app/services/recommender.py as
+recipes get recommended, so the detail and rating endpoints have something to
+join against. The authoritative catalogue is artifacts/recipes.parquet.
 """
 
 from sqlalchemy import JSON, Float, Integer, String

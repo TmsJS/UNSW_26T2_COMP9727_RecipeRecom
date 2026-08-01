@@ -1,14 +1,18 @@
 #!/usr/bin/env python3
 """Offline training pipeline: raw CSVs -> serving artifacts.
 
-Run once at deploy, then again whenever feedback accumulates (the Kaggle data
+Run once at deploy, then again whenever feedback accumulates. The Kaggle data
 is static and this script is seeded, so without new feedback a rerun produces
-identical artifacts -- see HANDOFF.md "When to retrain"):
+identical model behaviour apart from build metadata such as ``built_at`` -- see
+backend/README.md, "Retraining":
 
     python train.py
 
-Reads   : data/RAW_recipes.csv, data/RAW_interactions.csv, data/feedback.jsonl
-Writes  : artifacts/recipes.parquet, artifacts/model.pkl
+Reads   : config.RECIPES_CSV, config.INTERACTIONS_CSV, config.FEEDBACK_PATH
+          (by default data/RAW_recipes.csv, data/RAW_interactions.csv and
+          data/feedback.jsonl; all three are overridable by environment
+          variable, which is how the demo trains isolated artifacts)
+Writes  : config.ARTIFACT_DIR/recipes.parquet, config.ARTIFACT_DIR/model.pkl
 
 This mirrors the validated notebook pipeline (Recipe_v3.ipynb) exactly. Do not
 "improve" the cleaning steps casually -- the offline evaluation numbers were
@@ -74,7 +78,40 @@ def load_recipes() -> pd.DataFrame:
     return recipes.reset_index(drop=True)
 
 
-def load_interactions() -> pd.DataFrame:
+def load_feedback_rows() -> list:
+    """Read the feedback snapshot into interaction-shaped rows.
+
+    Kept separate from load_interactions so training can report how much of the
+    final rating table came from our own users. Malformed lines and thumbs-only
+    events (no numeric rating) carry no training signal and are skipped.
+    """
+    if not config.FEEDBACK_PATH.exists():
+        return []
+
+    rows = []
+    with open(config.FEEDBACK_PATH) as fh:
+        for line in fh:
+            line = line.strip()
+            if not line:
+                continue
+            try:
+                ev = json.loads(line)
+            except json.JSONDecodeError:
+                continue
+            if ev.get("rating") is None:
+                continue
+            rows.append(
+                {
+                    "user_id": ev["user_id"],
+                    "recipe_id": ev["recipe_id"],
+                    "date": ev.get("date", ""),
+                    "rating": ev["rating"],
+                }
+            )
+    return rows
+
+
+def load_interactions(feedback_rows: list) -> pd.DataFrame:
     log.info("reading %s", config.INTERACTIONS_CSV)
     interactions = pd.read_csv(
         config.INTERACTIONS_CSV, usecols=["user_id", "recipe_id", "date", "rating"]
@@ -82,32 +119,16 @@ def load_interactions() -> pd.DataFrame:
 
     # Fold in ratings collected from our own users. This is what makes the
     # retrain worth running at all.
-    if config.FEEDBACK_PATH.exists():
-        rows = []
-        with open(config.FEEDBACK_PATH) as fh:
-            for line in fh:
-                line = line.strip()
-                if not line:
-                    continue
-                try:
-                    ev = json.loads(line)
-                except json.JSONDecodeError:
-                    continue
-                if ev.get("rating") is None:
-                    continue  # thumbs-only events carry no numeric rating
-                rows.append(
-                    {
-                        "user_id": ev["user_id"],
-                        "recipe_id": ev["recipe_id"],
-                        "date": ev.get("date", ""),
-                        "rating": ev["rating"],
-                    }
-                )
-        if rows:
-            log.info("folding in %d feedback ratings", len(rows))
-            interactions = pd.concat(
-                [interactions, pd.DataFrame(rows)], ignore_index=True
-            )
+    if feedback_rows:
+        log.info(
+            "folding in %d feedback ratings from %d users (%s)",
+            len(feedback_rows),
+            len({r["user_id"] for r in feedback_rows}),
+            config.FEEDBACK_PATH,
+        )
+        interactions = pd.concat(
+            [interactions, pd.DataFrame(feedback_rows)], ignore_index=True
+        )
 
     log.info("interactions: %d", len(interactions))
     return interactions
@@ -192,7 +213,8 @@ def main() -> int:
             return 1
 
     recipes = load_recipes()
-    interactions = load_interactions()
+    feedback_rows = load_feedback_rows()
+    interactions = load_interactions(feedback_rows)
 
     recipes = build_popularity(recipes, interactions)
     idf = build_idf(recipes)
@@ -209,6 +231,15 @@ def main() -> int:
     recipes[keep].to_parquet(recipes_out, index=False)
     log.info("wrote %s (%d recipes)", recipes_out, len(recipes))
 
+    user_counts = interactions.groupby("user_id").size().to_dict()
+
+    # Application users are the ones whose IDs were shifted into our namespace
+    # before export. Counting them here (rather than in SQLite) reports what the
+    # artifact can actually personalise for.
+    n_app_users = sum(
+        1 for uid in user_counts if int(uid) >= config.MODEL_USER_ID_OFFSET
+    )
+
     model = {
         "svd": svd,
         "idf": idf,
@@ -218,12 +249,15 @@ def main() -> int:
             for r, p in zip(recipes["id"], recipes["popularity_score"])
         },
         "prior_pop": float(recipes["popularity_score"].median()),
-        "user_rating_counts": interactions.groupby("user_id").size().to_dict(),
+        "user_rating_counts": user_counts,
         "meta": {
             "built_at": datetime.now(timezone.utc).isoformat(),
+            "pipeline_version": "recipe-v3-hybrid-demo-v1",
             "n_recipes": int(len(recipes)),
             "n_interactions": int(len(interactions)),
             "n_ingredients_vocab": len(idf),
+            "n_feedback_ratings": len(feedback_rows),
+            "n_app_users": n_app_users,
         },
     }
     model_out = config.ARTIFACT_DIR / "model.pkl"
