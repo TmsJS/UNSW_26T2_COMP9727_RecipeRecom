@@ -41,9 +41,22 @@ Public demo-only credentials, committed on purpose. Never reuse them anywhere.
 | 910001 | 10000910001 | `demo-plant@example.com` | `DemoOnly-Plant-2026` |
 | 910002 | 10000910002 | `demo-meat@example.com` | `DemoOnly-Meat-2026` |
 
-## Operator instructions
+## One-command preparation
 
-All commands run from `backend/` with the virtualenv active.
+After installing the backend dependencies and Food.com dataset, run from the
+repository root:
+
+```bash
+./prepare_demo.sh
+```
+
+The script locates the project's virtual environment and performs steps 1–4
+below. It stops at the first failure. A successful run ends with `DEMO READY`.
+
+## Manual operator instructions
+
+These are the equivalent individual commands. Run them from `backend/` with the
+virtualenv active only when troubleshooting.
 
 ### 1. Seed the demo database and feedback snapshot
 
@@ -62,11 +75,13 @@ Expected output: 30 ratings per persona, 60 feedback events.
 ### 2. Train isolated demo artifacts
 
 ```bash
-RECSYS_DATA_DIR=./data RECSYS_FEEDBACK_PATH=./demo-data/feedback.jsonl RECSYS_ARTIFACT_DIR=./demo-artifacts python train.py
+python -m demo.train_demo
 ```
 
-Takes roughly one minute. Writes `demo-artifacts/model.pkl` and
-`demo-artifacts/recipes.parquet`. It never overwrites `backend/artifacts/`.
+Takes roughly one minute. The wrapper first confirms that the feedback snapshot
+exactly matches `personas.json`, then pins all input and output paths inside the
+demo. It writes `demo-artifacts/model.pkl` and `demo-artifacts/recipes.parquet`
+and never overwrites `backend/artifacts/`.
 
 Expected metadata: `n_app_users: 2`, `n_feedback_ratings: 60`.
 
@@ -90,8 +105,12 @@ Writes `demo-output/comparison.json` and `demo-output/comparison.md`. Pass
 ### 5. Run the application against the demo model
 
 ```bash
-ALLOW_SYNTHETIC_DEMO_DATA=1 DATABASE_URL=sqlite:///./fridgefind-demo.db RECSYS_DATA_DIR=./data RECSYS_FEEDBACK_PATH=./demo-data/feedback.jsonl RECSYS_ARTIFACT_DIR=./demo-artifacts JWT_SECRET=local-demo-only-secret-not-for-deployment python -m uvicorn app.main:app --reload
+python -m demo.serve_demo
 ```
+
+The launcher pins the demo database and artifacts before FastAPI is imported,
+then verifies that both documented passwords match the seeded hashes. If port
+8000 is already occupied, stop the old backend with Ctrl+C before running it.
 
 Frontend, from another terminal:
 
@@ -136,7 +155,7 @@ These checksums must still match after the demo work: the demo never writes to
 meta        : pipeline_version recipe-v3-hybrid-demo-v1, n_recipes 218231,
               n_interactions 1132427, n_ingredients_vocab 13018,
               n_feedback_ratings 60, n_app_users 2
-sha256      : model.pkl        d3be137dd7c8fb8be436b08b07542bc17b7eb2e1a001fc48a23e956e8c028b67
+sha256      : model.pkl        5acf8640a35972d14b0f7967798a26bbd36563add5ded73c7f499b2d2b27ac52
               recipes.parquet  de6454f401c0af4548ad99239c91abd7e79bb765addefbc2e6b874f463a03f82
 ```
 

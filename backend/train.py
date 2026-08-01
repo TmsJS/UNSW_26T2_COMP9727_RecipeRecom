@@ -36,6 +36,28 @@ logging.basicConfig(level=logging.INFO, format="%(asctime)s  %(message)s")
 log = logging.getLogger("train")
 
 
+def validate_training_paths() -> None:
+    """Prevent synthetic feedback and serving artifacts from being mixed.
+
+    Shell assignments only reach a child process when they are exported or
+    attached to that process's command. Without this check, accidentally
+    setting only ``RECSYS_ARTIFACT_DIR=./demo-artifacts`` would silently train
+    those artifacts from the normal ``data/feedback.jsonl`` file.
+    """
+    artifact_is_demo = "demo" in config.ARTIFACT_DIR.name.lower()
+    feedback_is_demo = any(
+        "demo" in part.lower()
+        for part in (config.FEEDBACK_PATH.parent.name, config.FEEDBACK_PATH.name)
+    )
+    if artifact_is_demo != feedback_is_demo:
+        raise ValueError(
+            "refusing to mix demo and non-demo training paths: "
+            f"ARTIFACT_DIR={config.ARTIFACT_DIR}, "
+            f"FEEDBACK_PATH={config.FEEDBACK_PATH}. For the synthetic demo, "
+            "run `python -m demo.train_demo` from backend/."
+        )
+
+
 def get_category(tags) -> str:
     """Single-valued dietary category. Vegan is checked first (it implies vegetarian)."""
     if "vegan" in tags:
@@ -200,6 +222,12 @@ def train_svd(interactions: pd.DataFrame):
 
 
 def main() -> int:
+    try:
+        validate_training_paths()
+    except ValueError as exc:
+        log.error("%s", exc)
+        return 1
+
     ensure_nltk()
 
     for path in (config.RECIPES_CSV, config.INTERACTIONS_CSV):

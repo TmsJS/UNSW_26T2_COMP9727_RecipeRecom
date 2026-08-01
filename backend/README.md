@@ -232,16 +232,26 @@ personalized paths behave differently: two synthetic personas with fabricated
 rating histories are seeded, retrained into isolated artifacts, and shown to
 rank the same query differently from each other and from a guest.
 
+For the complete preparation workflow, run this once from the repository root:
+
 ```bash
-ALLOW_SYNTHETIC_DEMO_DATA=1 DATABASE_URL=sqlite:///./fridgefind-demo.db RECSYS_FEEDBACK_PATH=./demo-data/feedback.jsonl python -m demo.seed_demo_personas
-RECSYS_DATA_DIR=./data RECSYS_FEEDBACK_PATH=./demo-data/feedback.jsonl RECSYS_ARTIFACT_DIR=./demo-artifacts python train.py
-RECSYS_ARTIFACT_DIR=./demo-artifacts python -m demo.verify_demo
-RECSYS_ARTIFACT_DIR=./demo-artifacts python -m demo.compare_personas
+./prepare_demo.sh
 ```
 
-The demo tools refuse to run unless `ALLOW_SYNTHETIC_DEMO_DATA=1` is set and
-both the database URL and the feedback path contain `demo`, so they cannot write
-fabricated ratings into the real development data.
+The individual commands below are retained for troubleshooting.
+
+```bash
+ALLOW_SYNTHETIC_DEMO_DATA=1 DATABASE_URL=sqlite:///./fridgefind-demo.db RECSYS_FEEDBACK_PATH=./demo-data/feedback.jsonl python -m demo.seed_demo_personas
+python -m demo.train_demo
+RECSYS_ARTIFACT_DIR=./demo-artifacts python -m demo.verify_demo
+RECSYS_ARTIFACT_DIR=./demo-artifacts python -m demo.compare_personas
+python -m demo.serve_demo
+```
+
+The seeder refuses to run unless `ALLOW_SYNTHETIC_DEMO_DATA=1` is set and both
+the database URL and feedback path contain `demo`. The training wrapper pins
+the demo paths itself and verifies the snapshot against `personas.json`. Normal
+training also refuses mixed demo/non-demo feedback and artifact paths.
 
 **The personas are synthetic.** They are not real users, not user-study
 participants, and not evidence that personalization improves outcomes. They

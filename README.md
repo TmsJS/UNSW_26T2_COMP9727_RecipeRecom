@@ -36,3 +36,18 @@ npm run dev
 
 Model methodology, evaluation and serving decisions are documented in
 [`notebooks/METHOD.md`](notebooks/METHOD.md).
+
+## One-command presentation demo
+
+After installing the backend dependencies and Food.com dataset, run this from
+the repository root:
+
+```bash
+./prepare_demo.sh
+```
+
+It seeds the isolated synthetic personas, trains only `demo-artifacts/`, runs
+all acceptance checks, and generates the comparison table. See
+[`backend/demo/README.md`](backend/demo/README.md) for credentials and launch
+instructions. To start the correctly configured API afterward, run
+`python -m demo.serve_demo` from `backend/`.
