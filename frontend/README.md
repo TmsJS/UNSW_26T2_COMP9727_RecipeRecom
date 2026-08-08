@@ -10,11 +10,13 @@ npm run dev
 ```
 
 The app runs at <http://localhost:5173> and expects the backend at
-<http://127.0.0.1:8000> by default. 
+<http://127.0.0.1:8000> by default.
 
-Override backend URL when necessary if truly deployed:
+To use another backend, copy `.env.example` to `.env` and set the backend
+origin without an `/api` suffix:
+
 ```bash
-VITE_API_URL=https://recital-blandness-feed.ngrok-free.dev npm run dev
+VITE_API_URL=https://api.example.com
 ```
 
 ## Build
@@ -30,8 +32,8 @@ This file provides the shared API functions used by the React pages and
 components. It is responsible for:
 
 - registering users, logging in, and creating guest sessions;
-- sending the user's ingredients and dietary preference to the hybrid
-  recommender;
+- sending the user's ingredients and saved recommendation preferences to the
+  hybrid recommender;
 - loading recipe details and submitting recipe ratings or reviews;
 - creating, listing, and deleting the current user's search history.
 
@@ -41,7 +43,5 @@ authenticated API requests. Because the token is stored locally, the user
 remains signed in after refreshing the page until the token expires or the
 user logs out.
 
-Recommendations, recipe details, ratings, and search history now come from the
-FastAPI backend. The old static recipe sample file is no longer used as the
-application's data source.
-
+Recommendations, recipe details, ratings, and search history come from the
+FastAPI backend.

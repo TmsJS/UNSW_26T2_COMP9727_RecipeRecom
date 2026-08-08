@@ -12,6 +12,8 @@ type RecommendationsProps = {
   favoriteRecipeIds: Set<number>;
   onToggleFavorite: (recipe: Recipe) => void;
   onViewRecipe: (recipe: Recipe) => void;
+  errorMessage: string;
+  historyWarning: string;
 };
 
 export default function Recommendations({
@@ -23,6 +25,8 @@ export default function Recommendations({
   favoriteRecipeIds,
   onToggleFavorite,
   onViewRecipe,
+  errorMessage,
+  historyWarning,
 }: RecommendationsProps) {
   const visibleRecipes = recipes.slice(0, 5);
   const resultsHeadingRef = useRef<HTMLHeadingElement>(null);
@@ -43,6 +47,24 @@ export default function Recommendations({
             <ArrowLeft size={19} />
             Back to search
           </button>
+
+          {errorMessage && (
+            <p
+              role="alert"
+              className="mt-5 rounded-2xl border border-[#e3a48d] bg-[#fdeee8] px-4 py-3 text-sm font-medium text-[#8f452b]"
+            >
+              {errorMessage}
+            </p>
+          )}
+
+          {historyWarning && (
+            <p
+              role="status"
+              className="mt-5 rounded-2xl border border-[#e3c2b1] bg-[#fff0e7] px-4 py-3 text-sm font-medium text-[#8f452b]"
+            >
+              {historyWarning}
+            </p>
+          )}
 
           <div className="mt-8 flex justify-end">
             <div className="max-w-xl rounded-[26px] rounded-br-md bg-[#8f452b] px-5 py-4 text-white shadow-sm">
@@ -105,7 +127,6 @@ export default function Recommendations({
         <div className="sticky bottom-0 z-10 bg-gradient-to-t from-[#fffaf6] via-[#fffaf6] to-transparent pb-5 pt-6">
           {composer}
           <p
-            id="recommendation-input-help"
             className="mt-3 text-center text-xs text-[#76584b]"
           >
             Press Enter after each ingredient · commas also work

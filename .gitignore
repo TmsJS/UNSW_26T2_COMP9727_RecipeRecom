@@ -12,6 +12,9 @@ node_modules
 dist
 dist-ssr
 *.local
+.env
+.env.*
+!.env.example
 
 # ---- Backend (Python/FastAPI) ----
 backend/venv/
@@ -49,5 +52,6 @@ env/
 # Kaggle CSVs and backend/artifacts/ are regenerable;
 # But backend/data/feedback.jsonl (real user ratings) is NOT regenerable
 #   -- back it up before cleaning backend/data/
+/data/
 backend/data/
 backend/artifacts/

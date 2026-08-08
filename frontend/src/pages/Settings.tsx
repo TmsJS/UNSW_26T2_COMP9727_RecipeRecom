@@ -12,7 +12,11 @@ import {
 } from "lucide-react";
 
 import type { AuthUser } from "../types/auth";
-import type { FrontendSettings } from "../types/settings";
+import type {
+  CuisinePreference,
+  FrontendSettings,
+  MaximumCookingTime,
+} from "../types/settings";
 
 type SettingsPageProps = {
   user: AuthUser;
@@ -32,7 +36,7 @@ const dietOptions = [
   "Vegan",
 ] as const;
 
-const cuisineOptions = [
+const cuisineOptions: CuisinePreference[] = [
   "No preference",
   "Australian",
   "Chinese",
@@ -42,15 +46,15 @@ const cuisineOptions = [
   "Mediterranean",
   "Mexican",
   "Thai",
-] as const;
+];
 
-const cookingTimeOptions = [
+const cookingTimeOptions: MaximumCookingTime[] = [
   "No limit",
   "15 minutes",
   "30 minutes",
   "45 minutes",
   "60 minutes",
-] as const;
+];
 
 const sectionClass =
   "rounded-[28px] border border-[#eadbd2] bg-white p-6 shadow-[0_8px_24px_rgba(79,48,35,0.07)] sm:p-7 dark:border-[#4e4038] dark:bg-[#27211d]";
@@ -156,7 +160,10 @@ export default function SettingsPage({
                 <select
                   value={draft.preferredCuisine}
                   onChange={(event) =>
-                    updateDraft("preferredCuisine", event.target.value)
+                    updateDraft(
+                      "preferredCuisine",
+                      event.target.value as CuisinePreference,
+                    )
                   }
                   className={controlClass}
                 >
@@ -170,7 +177,10 @@ export default function SettingsPage({
                 <select
                   value={draft.maximumCookingTime}
                   onChange={(event) =>
-                    updateDraft("maximumCookingTime", event.target.value)
+                    updateDraft(
+                      "maximumCookingTime",
+                      event.target.value as MaximumCookingTime,
+                    )
                   }
                   className={controlClass}
                 >
@@ -180,13 +190,14 @@ export default function SettingsPage({
                 </select>
               </label>
               <label className="font-semibold">
-                Allergies or ingredients to avoid
+                Ingredients to avoid
                 <input
                   value={draft.avoidedIngredients}
                   onChange={(event) =>
                     updateDraft("avoidedIngredients", event.target.value)
                   }
-                  placeholder="e.g. peanuts, shellfish"
+                  maxLength={120}
+                  placeholder="e.g. peanut, shrimp"
                   className={controlClass}
                 />
               </label>

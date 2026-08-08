@@ -27,6 +27,30 @@ DIET_MAP = {
     "Gluten-Free": "gluten-free",
 }
 
+CUISINE_TAGS = {
+    "Australian": ["australian"],
+    "Chinese": ["chinese"],
+    "Indian": ["indian"],
+    "Italian": ["italian"],
+    "Japanese": ["japanese"],
+    "Mediterranean": [
+        "greek",
+        "italian",
+        "lebanese",
+        "middle-eastern",
+        "moroccan",
+        "spanish",
+        "turkish",
+    ],
+    "Mexican": ["mexican"],
+    "Thai": ["thai"],
+}
+
+QUICK_FILTER_TAGS = {
+    "High Protein": "high-protein",
+    "Vegetable-Forward": "vegetables",
+}
+
 
 def to_model_user_id(user_id: int | None) -> int | None:
     """Keep local IDs separate from historical Food.com user IDs."""
@@ -84,13 +108,32 @@ def recommend(
     diet: str,
     top_n: int = 5,
     user_id: int | None = None,
+    cuisine: str | None = None,
+    maximum_cooking_time: int | None = None,
+    avoided_ingredients: list[str] | None = None,
+    quick_filters: list[str] | None = None,
 ) -> list[RecipeRecommendation]:
     """Return model-ranked recipes in the frontend contract."""
+    try:
+        cuisine_tags = [] if cuisine is None else CUISINE_TAGS[cuisine]
+        required_tags = [
+            QUICK_FILTER_TAGS[quick_filter]
+            for quick_filter in (quick_filters or [])
+        ]
+    except KeyError as exc:
+        raise ValueError(
+            f"Unsupported recommendation filter: {exc.args[0]}"
+        ) from exc
+
     cards = recommender.recommend(
         ingredients=ingredients,
         diet=to_model_diet(diet),
         user_id=to_model_user_id(user_id),
         top_n=top_n,
+        maximum_minutes=maximum_cooking_time,
+        avoided_ingredients=avoided_ingredients or [],
+        any_tags=cuisine_tags,
+        required_tags=required_tags,
     )
 
     for card in cards:

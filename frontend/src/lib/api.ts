@@ -1,6 +1,7 @@
 import type { AuthUser } from "../types/auth";
-import type { Recipe } from "../types/recipe";
+import type { QuickFilter, Recipe, RecipeDetail } from "../types/recipe";
 import type { DietPreference, SearchHistoryItem } from "../types/searchHistory";
+import type { CuisinePreference } from "../types/settings";
 import type {
   StudyAnswers,
   StudyRecommendationRequest,
@@ -56,13 +57,6 @@ async function apiFetch<TResponse>(
   { method = "GET", body, auth = false }: RequestOptions = {},
 ): Promise<TResponse> {
   const headers: Record<string, string> = {};
-
-  // ngrok's free browser interstitial can intercept cross-origin GET
-  // requests before they reach FastAPI. This header is only needed when a
-  // local Vite frontend talks directly to an ngrok-free.dev backend.
-  if (API_BASE_URL.includes(".ngrok-free.dev")) {
-    headers["ngrok-skip-browser-warning"] = "true";
-  }
 
   if (body !== undefined) {
     headers["Content-Type"] = "application/json";
@@ -169,6 +163,10 @@ type RecommendationRequestBody = {
   ingredients: string[];
   diet: DietPreference;
   topN?: number;
+  cuisine?: Exclude<CuisinePreference, "No preference">;
+  maximumCookingTime?: number;
+  avoidedIngredients?: string[];
+  quickFilters?: QuickFilter[];
 };
 
 export const getRecommendations = async (
@@ -180,17 +178,8 @@ export const getRecommendations = async (
     auth: true,
   });
 
-export const listRecipes = async (): Promise<Recipe[]> =>
-  apiFetch<Recipe[]>("/api/recipes");
-
-export type RecipeDetail = Recipe & {
-  averageRating: number;
-  ratingCount: number;
-};
-
 export const getRecipe = async (recipeId: number): Promise<RecipeDetail> =>
   apiFetch<RecipeDetail>(`/api/recipes/${recipeId}`);
-
 
 // ---- Search history ------------------------------------------------------
 
