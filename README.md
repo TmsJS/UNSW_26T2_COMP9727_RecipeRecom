@@ -3,9 +3,6 @@
 COMP9727 group project: enter available ingredients and a dietary preference
 to receive five recipes ranked by an ingredient-first hybrid recommender.
 
-## Project Deployment
-Click: https://recital-blandness-feed.ngrok-free.dev
-
 ## Project layout
 
 ```text

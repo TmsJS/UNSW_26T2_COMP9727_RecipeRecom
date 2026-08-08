@@ -7,8 +7,8 @@ import {
   getRecipe,
   rateRecipe,
   type RatingOut,
-  type RecipeDetail,
 } from "../lib/api";
+import type { RecipeDetail } from "../types/recipe";
 
 type RecipeDetailModalProps = {
   recipeId: number;
@@ -16,7 +16,6 @@ type RecipeDetailModalProps = {
   onToggleFavorite: () => void;
   onClose: () => void;
 };
-
 
 function StarInput({
   value,
@@ -80,7 +79,6 @@ export default function RecipeDetailModal({
   const [submitError, setSubmitError] = useState("");
   const [submitSuccess, setSubmitSuccess] = useState(false);
 
-  const dialogRef = useRef<HTMLDivElement>(null);
   const closeButtonRef = useRef<HTMLButtonElement>(null);
 
   useEffect(() => {
@@ -93,7 +91,6 @@ export default function RecipeDetailModal({
         setRatings(recipeRatings);
       })
       .catch((error) => {
-
         if (!isMounted) return;
         setLoadError(
           error instanceof ApiError
@@ -185,7 +182,6 @@ export default function RecipeDetailModal({
       }}
     >
       <div
-        ref={dialogRef}
         role="dialog"
         aria-modal="true"
         aria-labelledby="recipe-detail-title"
