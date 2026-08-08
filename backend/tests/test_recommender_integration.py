@@ -8,6 +8,7 @@ from collections.abc import Generator
 from pathlib import Path
 from typing import Any
 
+import pandas as pd
 import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import create_engine
@@ -29,6 +30,7 @@ from app.services.recommender import (
     to_model_user_id,
 )
 from recsys import config
+from recsys.engine import Recommender
 
 BACKEND_DIR = Path(__file__).resolve().parent.parent
 
@@ -60,6 +62,88 @@ class FakeRecommender:
     def recommend(self, **kwargs: Any) -> list[dict[str, Any]]:
         self.calls.append(kwargs)
         return self.cards
+
+
+def test_recommender_applies_preference_and_quick_filters() -> None:
+    recipe_rows = [
+        {
+            "id": 1,
+            "name": "matching recipe",
+            "tags": ["italian", "high-protein", "vegetarian"],
+            "category": "vegetarian",
+            "ingredients": ["tomato", "basil", "garlic", "olive oil"],
+            "minutes": 20,
+            "n_ingredients": 4,
+        },
+        {
+            "id": 2,
+            "name": "too slow",
+            "tags": ["italian", "high-protein", "vegetarian"],
+            "category": "vegetarian",
+            "ingredients": ["tomato", "basil", "garlic", "pasta"],
+            "minutes": 50,
+            "n_ingredients": 4,
+        },
+        {
+            "id": 3,
+            "name": "missing quick filter",
+            "tags": ["italian", "vegetarian"],
+            "category": "vegetarian",
+            "ingredients": ["tomato", "basil", "garlic", "rice"],
+            "minutes": 20,
+            "n_ingredients": 4,
+        },
+        {
+            "id": 4,
+            "name": "wrong cuisine",
+            "tags": ["chinese", "high-protein", "vegetarian"],
+            "category": "vegetarian",
+            "ingredients": ["tomato", "ginger", "garlic", "rice"],
+            "minutes": 20,
+            "n_ingredients": 4,
+        },
+        {
+            "id": 5,
+            "name": "contains avoided ingredient",
+            "tags": ["italian", "high-protein", "vegetarian"],
+            "category": "vegetarian",
+            "ingredients": ["tomato", "basil", "garlic", "peanut butter"],
+            "minutes": 20,
+            "n_ingredients": 4,
+        },
+    ]
+    inverted_index: dict[str, list[int]] = {}
+    for row in recipe_rows:
+        for ingredient in row["ingredients"]:
+            inverted_index.setdefault(ingredient, []).append(row["id"])
+
+    recommender = Recommender(
+        pd.DataFrame(recipe_rows),
+        {
+            "svd": None,
+            "idf": {ingredient: 1.0 for ingredient in inverted_index},
+            "inverted_index": inverted_index,
+            "id_to_pop": {},
+            "prior_pop": 0.0,
+            "user_rating_counts": {},
+        },
+    )
+
+    candidates = recommender._candidates(
+        {"tomato"},
+        "all",
+        maximum_minutes=30,
+        avoided_ingredients={"peanut"},
+        any_tags=["italian"],
+        required_tags=["high-protein"],
+    )
+
+    assert candidates == {1}
+    assert 1 in recommender._candidates(
+        {"tomato"},
+        "all",
+        avoided_ingredients={"vegetable oil"},
+    )
 
 
 @pytest.fixture
@@ -98,6 +182,10 @@ def test_adapter_maps_model_output_and_caches_recipe(db: Session) -> None:
             "diet": "vegetarian",
             "user_id": MODEL_USER_ID_OFFSET + 42,
             "top_n": 5,
+            "maximum_minutes": None,
+            "avoided_ingredients": [],
+            "any_tags": [],
+            "required_tags": [],
         }
     ]
     assert len(results) == 1
@@ -164,10 +252,18 @@ def test_recommendation_api_and_detail_use_same_cached_recipe(db: Session) -> No
                 "ingredients": ["egg", "flour", "milk", "butter"],
                 "diet": "Vegetarian",
                 "topN": 5,
+                "cuisine": "Italian",
+                "maximumCookingTime": 30,
+                "avoidedIngredients": ["peanuts"],
+                "quickFilters": ["High Protein", "Vegetable-Forward"],
             },
         )
         assert response.status_code == 200
         assert response.json()[0]["id"] == SAMPLE_CARD["recipe_id"]
+        assert model.calls[0]["maximum_minutes"] == 30
+        assert model.calls[0]["avoided_ingredients"] == ["peanuts"]
+        assert model.calls[0]["any_tags"] == ["italian"]
+        assert model.calls[0]["required_tags"] == ["high-protein", "vegetables"]
 
         detail = client.get(f"/api/recipes/{SAMPLE_CARD['recipe_id']}")
         assert detail.status_code == 200

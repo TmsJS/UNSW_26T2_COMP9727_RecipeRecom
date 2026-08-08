@@ -20,6 +20,37 @@ from .normalize import norm_ing_set
 from .scoring import adaptive_alpha, calculate_match, minmax
 
 
+_FILTER_TAGS = frozenset(
+    {
+        "australian",
+        "chinese",
+        "gluten-free",
+        "greek",
+        "high-protein",
+        "indian",
+        "italian",
+        "japanese",
+        "lebanese",
+        "middle-eastern",
+        "moroccan",
+        "mexican",
+        "spanish",
+        "thai",
+        "turkish",
+        "vegan",
+        "vegetables",
+        "vegetarian",
+    }
+)
+
+
+def _contains_avoided_ingredient(
+    recipe_ingredient: str,
+    avoided_ingredient: str,
+) -> bool:
+    return f" {avoided_ingredient} " in f" {recipe_ingredient} "
+
+
 class Recommender:
     def __init__(self, recipes: pd.DataFrame, model: dict):
         self.svd = model["svd"]
@@ -40,10 +71,13 @@ class Recommender:
 
         # Tag filtering keeps vegan recipes in the vegetarian result set.
         ids = recipes["id"].astype(int)
-        tag_pairs = list(zip(ids, recipes["tags"]))
-
-        def ids_with_tag(tag: str) -> frozenset:
-            return frozenset(int(r) for r, tags in tag_pairs if tag in set(tags))
+        tag_ids = {tag: set() for tag in _FILTER_TAGS}
+        for recipe_id, tags in zip(ids, recipes["tags"]):
+            for tag in set(tags) & _FILTER_TAGS:
+                tag_ids[tag].add(int(recipe_id))
+        self.tag_ids = {
+            tag: frozenset(recipe_ids) for tag, recipe_ids in tag_ids.items()
+        }
 
         all_ids = frozenset(int(r) for r in ids)
         omnivore = frozenset(
@@ -51,11 +85,16 @@ class Recommender:
         )
         self.diet_ids = {
             "all": all_ids,
-            "vegetarian": ids_with_tag("vegetarian"),
-            "vegan": ids_with_tag("vegan"),
-            "gluten-free": ids_with_tag("gluten-free"),
+            "vegetarian": self.tag_ids["vegetarian"],
+            "vegan": self.tag_ids["vegan"],
+            "gluten-free": self.tag_ids["gluten-free"],
             "omnivore": omnivore,
             "non-vegetarian": omnivore,  # alias
+        }
+
+        self.minutes = {
+            int(recipe_id): int(minutes)
+            for recipe_id, minutes in zip(ids, recipes["minutes"])
         }
 
         # Exclude trivially short recipes (see config.MIN_INGREDIENTS).
@@ -77,13 +116,62 @@ class Recommender:
             model = pickle.load(fh)
         return cls(recipes, model)
 
-    def _candidates(self, user_set: set, diet: str) -> set:
+    def _candidates(
+        self,
+        user_set: set,
+        diet: str,
+        maximum_minutes: Optional[int] = None,
+        avoided_ingredients: Optional[set] = None,
+        any_tags: Optional[List[str]] = None,
+        required_tags: Optional[List[str]] = None,
+    ) -> set:
         """Shortlist recipes worth scoring, via the inverted index.
 
         Ingredients are processed from highest to lowest IDF to avoid filling
         the shortlist with recipes matched only by pantry staples.
         """
         allowed = self.diet_ids[diet] & self.eligible_ids
+        has_extra_filters = any(
+            (
+                maximum_minutes is not None,
+                bool(avoided_ingredients),
+                bool(any_tags),
+                bool(required_tags),
+            )
+        )
+
+        if has_extra_filters:
+            allowed = set(allowed)
+
+            if maximum_minutes is not None:
+                allowed = {
+                    recipe_id
+                    for recipe_id in allowed
+                    if self.minutes[recipe_id] <= maximum_minutes
+                }
+
+            for tag in required_tags or []:
+                allowed &= self.tag_ids.get(tag, frozenset())
+
+            if any_tags:
+                tagged_ids: set = set()
+                for tag in any_tags:
+                    tagged_ids.update(self.tag_ids.get(tag, frozenset()))
+                allowed &= tagged_ids
+
+            if avoided_ingredients:
+                for recipe_ingredient, postings in self.index.items():
+                    if any(
+                        _contains_avoided_ingredient(
+                            recipe_ingredient,
+                            avoided_ingredient,
+                        )
+                        for avoided_ingredient in avoided_ingredients
+                    ):
+                        allowed.difference_update(postings)
+
+            if not allowed:
+                return set()
 
         ranked = sorted(user_set, key=lambda i: self.idf.get(i, 0.0), reverse=True)
         cands: set = set()
@@ -91,7 +179,16 @@ class Recommender:
             postings = self.index.get(ing)
             if not postings:
                 continue
-            cands.update(postings)
+
+            if has_extra_filters:
+                for recipe_id in postings:
+                    if recipe_id in allowed:
+                        cands.add(recipe_id)
+                        if len(cands) >= config.CANDIDATE_CAP:
+                            break
+            else:
+                cands.update(postings)
+
             if len(cands) >= config.CANDIDATE_CAP:
                 break
 
@@ -165,6 +262,10 @@ class Recommender:
         diet: str = "all",
         user_id: Optional[int] = None,
         top_n: Optional[int] = None,
+        maximum_minutes: Optional[int] = None,
+        avoided_ingredients: Optional[List[str]] = None,
+        any_tags: Optional[List[str]] = None,
+        required_tags: Optional[List[str]] = None,
     ) -> List[dict]:
         """Return the top-N recipe cards for a fridge query.
 
@@ -186,7 +287,15 @@ class Recommender:
         if not user_set:
             return []
 
-        cand_ids = self._candidates(user_set, diet)
+        avoided_set = norm_ing_set(avoided_ingredients or [])
+        cand_ids = self._candidates(
+            user_set,
+            diet,
+            maximum_minutes=maximum_minutes,
+            avoided_ingredients=avoided_set,
+            any_tags=any_tags,
+            required_tags=required_tags,
+        )
         if not cand_ids:
             return []
 

@@ -35,6 +35,10 @@ def get_recommendations(
             diet=payload.diet,
             top_n=payload.topN,
             user_id=current_user.id if current_user else None,
+            cuisine=payload.cuisine,
+            maximum_cooking_time=payload.maximumCookingTime,
+            avoided_ingredients=payload.avoidedIngredients,
+            quick_filters=payload.quickFilters,
         )
     except ValueError as exc:
         raise HTTPException(

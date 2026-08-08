@@ -1,12 +1,22 @@
-export type Recipe = {
+export type RecipeBase = {
   id: number;
   name: string;
   image: string;
-  matchPercentage: number;
   calories: number;
   cookingTime: number;
-  missingIngredients: string[];
   ingredients: string[];
   instructions: string[];
   diet: "Vegetarian" | "Vegan" | "Non-Vegetarian";
 };
+
+export type Recipe = RecipeBase & {
+  matchPercentage: number;
+  missingIngredients: string[];
+};
+
+export type RecipeDetail = RecipeBase & {
+  averageRating: number;
+  ratingCount: number;
+};
+
+export type QuickFilter = "High Protein" | "Vegetable-Forward";

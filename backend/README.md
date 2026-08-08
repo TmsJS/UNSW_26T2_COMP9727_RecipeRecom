@@ -3,8 +3,6 @@
 FastAPI, SQLite, and the Food.com-based recommender for the COMP9727 group
 project.
 
-The current hosted app is linked from the repository's main README.
-
 Use the following steps to run the backend locally.
 
 ## Backend and ML setup
