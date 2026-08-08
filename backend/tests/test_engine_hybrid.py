@@ -1,10 +1,4 @@
-"""Cold-start vs personalized ranking, without loading the real artifacts.
-
-Everything here is a hand-built in-memory catalogue and a fake SVD, so the tests
-run in milliseconds and assert the *mechanism*: a guest never reaches the
-collaborative model, a user the artifact knows does, and the two can end up with
-different orderings for the same query.
-"""
+"""Cold-start and personalised ranking tests using an in-memory catalogue."""
 
 import pandas as pd
 import pytest
@@ -16,8 +10,7 @@ from recsys.scoring import adaptive_alpha
 KNOWN_USER = config.MODEL_USER_ID_OFFSET + 910001
 KNOWN_USER_HISTORY = 20
 
-# Four recipes sharing the same query ingredients, so ranking (not filtering) is
-# what the assertions are about. Each has >= config.MIN_INGREDIENTS ingredients.
+# All recipes pass the filter so these tests isolate ranking behaviour.
 RECIPES = [
     {
         "id": 1,
@@ -51,8 +44,7 @@ RECIPES = [
 
 QUERY = ["tomato", "onion", "garlic", "rice", "bean"]
 
-# CF estimates chosen so the collaborative signal disagrees with the content
-# ordering: this persona is pushed towards the meat dishes.
+# Make the collaborative order disagree with the content order.
 CF_ESTIMATES = {1: 1.0, 2: 1.5, 3: 5.0, 4: 4.5}
 
 
@@ -140,7 +132,7 @@ def recommender(svd: FakeSVD) -> Recommender:
     return Recommender(_recipes_frame(), model)
 
 
-# ------------------------------------------------------------------- guest
+# Guest
 def test_guest_request_is_content_only_and_never_calls_svd(
     recommender: Recommender, svd: FakeSVD
 ) -> None:
@@ -168,7 +160,7 @@ def test_unknown_user_is_treated_as_cold_start(
     assert all(card["cf_score"] is None for card in cards)
 
 
-# ------------------------------------------------------------- known user
+# Known user
 def test_known_user_request_blends_collaborative_scores(
     recommender: Recommender, svd: FakeSVD
 ) -> None:
@@ -209,7 +201,7 @@ def test_hybrid_score_matches_the_documented_blend(
         assert card["hybrid_score"] == pytest.approx(expected, abs=1e-3)
 
 
-# ------------------------------------------------------------- invariants
+# Invariants
 @pytest.mark.parametrize("user_id", [None, KNOWN_USER])
 def test_every_recommendation_shares_a_requested_ingredient(
     recommender: Recommender, user_id: int | None

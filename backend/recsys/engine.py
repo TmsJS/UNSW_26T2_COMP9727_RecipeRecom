@@ -1,12 +1,12 @@
-"""The Recommender: loads trained artifacts and answers queries.
+"""Load trained artifacts and rank recipes.
 
 Serving pipeline (per request):
-  1. knowledge-based dietary hard filter   (disallowed recipes removed, not ranked down)
-  2. candidate shortlist via inverted index (avoid scanning all ~218k recipes)
-  3. content match: coverage (display) + IDF-weighted (ranking)
+  1. dietary hard filter
+  2. inverted-index candidate shortlist
+  3. display coverage and IDF-weighted content score
   4. CF score for the top content matches only
-  5. hybrid blend with adaptive alpha, min-max normalised
-  6. top N cards
+  5. min-max normalised hybrid blend with adaptive alpha
+  6. top-N cards
 """
 import pickle
 from pathlib import Path
@@ -32,17 +32,13 @@ class Recommender:
 
         self.df = recipes.set_index("id", drop=False)
 
-        # Pre-materialise ingredient sets: set intersection per candidate is the
-        # hot path, and rebuilding sets from parquet arrays per request is slow.
+        # Cache sets because candidate scoring performs repeated intersections.
         self.ing_sets = {
             int(rid): frozenset(ings)
             for rid, ings in zip(recipes["id"], recipes["ingredients"])
         }
 
-        # Pre-compute id sets so the hard filters are O(1) set intersections.
-        # NOTE: vegan recipes also carry the 'vegetarian' tag in this dataset, so
-        # filtering by tag (not by the single-valued category) correctly makes
-        # vegan a subset of vegetarian.
+        # Tag filtering keeps vegan recipes in the vegetarian result set.
         ids = recipes["id"].astype(int)
         tag_pairs = list(zip(ids, recipes["tags"]))
 
@@ -68,7 +64,6 @@ class Recommender:
             if n >= config.MIN_INGREDIENTS
         )
 
-    # ------------------------------------------------------------------ load
     @classmethod
     def load(cls, artifact_dir: Optional[Path] = None) -> "Recommender":
         d = Path(artifact_dir or config.ARTIFACT_DIR)
@@ -82,13 +77,11 @@ class Recommender:
             model = pickle.load(fh)
         return cls(recipes, model)
 
-    # ------------------------------------------------------------ internals
     def _candidates(self, user_set: set, diet: str) -> set:
         """Shortlist recipes worth scoring, via the inverted index.
 
-        We walk the user's ingredients from RAREST to most common (by IDF).
-        Starting with 'salt' would pull in most of the catalogue and defeat the
-        purpose; starting with 'sumac' pulls a precise, useful set.
+        Ingredients are processed from highest to lowest IDF to avoid filling
+        the shortlist with recipes matched only by pantry staples.
         """
         allowed = self.diet_ids[diet] & self.eligible_ids
 
@@ -102,20 +95,15 @@ class Recommender:
             if len(cands) >= config.CANDIDATE_CAP:
                 break
 
-        # An empty result here means no recipe in this diet shares ANY of the
-        # user's ingredients (typo, or an ingredient not in the 13k vocabulary).
-        # We deliberately do NOT fall back to popular recipes: every candidate
-        # would score 0% match, and showing unrelated recipes on a "cook what I
-        # have" screen is worse than an honest empty state. The API returns
-        # count=0 so the frontend can prompt for different ingredients.
+        # Return an empty result when nothing matches; do not substitute
+        # unrelated popular recipes.
         return cands & allowed
 
     def _cf_score(self, user_id: int, recipe_id: int) -> float:
         """CF score in rating units (0-5).
 
         A recipe the CF model has never seen falls back to a popularity /
-        exploration prior mapped onto the rating scale, so brand-new recipes are
-        not permanently buried behind established ones (design 1.3).
+        exploration prior mapped onto the rating scale.
         """
         try:
             self.svd.trainset.to_inner_iid(recipe_id)  # raises if item unknown
@@ -123,8 +111,7 @@ class Recommender:
         except (ValueError, AttributeError):
             return 1.0 + 4.0 * self.id_to_pop.get(recipe_id, self.prior_pop)
 
-    # Internal category -> the exact casing the frontend's Recipe type expects
-    # (src/types/recipe.ts), so the UI adapter doesn't have to remap it.
+    # Match the labels in frontend/src/types/recipe.ts.
     _DIET_LABEL = {
         "vegan": "Vegan",
         "vegetarian": "Vegetarian",
@@ -144,10 +131,8 @@ class Recommender:
     ) -> dict:
         """Build one recipe card.
 
-        The diagnostic keys (content_score, cf_score, hybrid_score,
-        history_count, personalized) exist so the demo and tests can prove which
-        ranking path ran. They are internal: the API schema does not expose them.
-        Values are plain Python scalars so the cards stay JSON-serialisable.
+        Diagnostic scores support tests and the demo but are not exposed by the
+        public API schema.
         """
         rid, coverage, _content, matched, missing = row
         r = self.df.loc[rid]
@@ -163,12 +148,10 @@ class Recommender:
             "calories": float(r["calories"]),
             "minutes": int(r["minutes"]),
             "steps": list(r["steps"]),
-            # `score` is the historical name for the final ranking score; kept
-            # so existing callers keep working. `hybrid_score` is the same value.
+            # `score` is retained as an alias for existing callers.
             "score": round(float(hybrid_score), 4),
             "content_score": round(float(content_score), 4),
-            # None (not 0.0) when CF never ran -- 0.0 would read as "CF scored
-            # this recipe lowest", which is a different claim entirely.
+            # None distinguishes skipped CF from a valid score of zero.
             "cf_score": None if cf_score is None else round(float(cf_score), 4),
             "hybrid_score": round(float(hybrid_score), 4),
             "alpha": round(float(alpha), 2),
@@ -176,7 +159,6 @@ class Recommender:
             "personalized": bool(personalized),
         }
 
-    # -------------------------------------------------------------- public
     def recommend(
         self,
         ingredients: List[str],
@@ -186,8 +168,7 @@ class Recommender:
     ) -> List[dict]:
         """Return the top-N recipe cards for a fridge query.
 
-        Raises ValueError for an unknown `diet` -- silently treating a typo as
-        "all" would serve disallowed recipes to someone with a dietary need.
+        Raises ValueError for an unknown diet instead of weakening the filter.
         """
         if diet not in self.diet_ids:
             raise ValueError(
@@ -222,7 +203,7 @@ class Recommender:
         if not rows:
             return []
 
-        # CF is the expensive part -- only score the best content matches.
+        # Limit the more expensive CF calls to the content shortlist.
         rows.sort(key=lambda r: r[2], reverse=True)
         rows = rows[: config.CF_SHORTLIST]
 
@@ -231,9 +212,7 @@ class Recommender:
 
         content_norm = minmax([r[2] for r in rows])
 
-        # CF only runs for a user the trained artifact actually knows. A guest,
-        # or a user whose ratings have not been retrained in yet, gets alpha 1.0
-        # and never reaches the SVD model at all.
+        # Users absent from the artifact stay on the content-only path.
         personalized = n_hist > 0 and alpha < 1.0
         if personalized:
             cf_norm = minmax([self._cf_score(user_id, r[0]) for r in rows])

@@ -1,12 +1,4 @@
-"""Pins the settled scoring maths.
-
-Pure functions only -- no dataset, no artifacts, no NLTK download needed.
-Run from backend/:  python -m pytest
-
-If one of these fails, either the scoring changed by accident (revert it) or it
-changed deliberately with new evidence (update the pinned values AND the offline
-evaluation in notebooks/METHOD.md that justifies them).
-"""
+"""Regression tests for scoring values documented in notebooks/METHOD.md."""
 import numpy as np
 import pytest
 
@@ -20,7 +12,7 @@ IDF = {
 }
 
 
-# ------------------------------------------------------------ calculate_match
+# calculate_match
 def test_coverage_and_idf_content():
     coverage, content, matched, missing = calculate_match(
         {"egg", "flour", "milk"},
@@ -74,7 +66,7 @@ def test_utilisation_blend(monkeypatch):
     assert content == pytest.approx(0.75 * (6.0 / 7.5) + 0.25 * 0.75)
 
 
-# ------------------------------------------------------------- adaptive_alpha
+# adaptive_alpha
 def test_cold_start_is_pure_content():
     assert adaptive_alpha(0) == 1.0
     assert adaptive_alpha(-1) == 1.0
@@ -90,7 +82,7 @@ def test_alpha_decays_but_never_below_floor():
     assert min(values) >= config.ALPHA_FLOOR
 
 
-# --------------------------------------------------------------------- minmax
+# minmax
 def test_minmax_scales_to_unit_interval():
     np.testing.assert_allclose(minmax([1.0, 2.0, 3.0]), [0.0, 0.5, 1.0])
 

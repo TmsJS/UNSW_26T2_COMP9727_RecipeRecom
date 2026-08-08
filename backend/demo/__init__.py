@@ -1,13 +1,7 @@
-"""Synthetic persona demonstration package.
+"""Shared validation and path guards for the synthetic persona demo.
 
-Everything under `demo/` exists to show that the implemented pipeline
-(rate -> export -> retrain -> personalized ranking) actually works end to end.
-The personas are fabricated. Their ratings are not real users, not user-study
-responses, and not evidence that personalization improves anyone's experience.
-
-The guards below are the reason this package is safe to hand to a teammate: no
-demo tool touches a database or feedback file unless the operator has explicitly
-opted in AND both paths are visibly demo paths.
+The personas demonstrate the batch ranking path; they are not real-user
+evidence. Demo writes require explicit opt-in and visibly isolated paths.
 """
 
 from __future__ import annotations
@@ -22,8 +16,7 @@ from app.schemas.auth import LoginRequest
 
 DEMO_FLAG = "ALLOW_SYNTHETIC_DEMO_DATA"
 
-# Fixed high local IDs keep the demo reproducible: it never depends on whatever
-# autoincrement IDs happen to exist in a given developer's database.
+# Fixed IDs make setup independent of database autoincrement state.
 RESERVED_LOCAL_ID_MIN = 910_000
 
 PERSONAS_PATH = Path(__file__).resolve().parent / "personas.json"
@@ -64,8 +57,7 @@ def require_demo_feedback_path(feedback_path: Path) -> None:
 def load_personas(path: Path | None = None) -> dict:
     """Read and structurally validate personas.json.
 
-    Validation is deliberately strict and happens before any write, so a typo in
-    the configuration fails the whole run rather than half-seeding a database.
+    Validation completes before any database write.
     """
     source = Path(path or PERSONAS_PATH)
     with source.open(encoding="utf-8") as fh:
@@ -97,11 +89,7 @@ def load_personas(path: Path | None = None) -> dict:
             if not persona.get(field):
                 raise ValueError(f"{source}: persona {local_id} is missing {field}")
 
-        # Structural checks alone are not enough: these credentials are used
-        # through the real login endpoint during the presentation. Validate
-        # them with that endpoint's schema now, before the seeder writes
-        # anything. In particular, EmailStr rejects special-use TLDs such as
-        # ``.invalid`` even though they look like plausible demo addresses.
+        # Use the login schema so every seeded account can authenticate.
         try:
             credentials = LoginRequest(
                 email=persona["email"], password=persona["password"]
@@ -113,8 +101,7 @@ def load_personas(path: Path | None = None) -> dict:
                 f"credentials: {messages}"
             ) from exc
 
-        # Store exactly the same normalised value that /register and /login use.
-        # This keeps mixed-case input authenticatable on case-sensitive SQLite.
+        # Match the normalisation used by registration and login.
         normalized_email = str(credentials.email).strip().lower()
         if normalized_email in seen_emails:
             raise ValueError(
@@ -155,8 +142,7 @@ def load_personas(path: Path | None = None) -> dict:
         if not any(entry["rating"] <= 2 for entry in ratings):
             raise ValueError(f"{source}: persona {local_id} has no negative ratings")
 
-    # Identical histories would make any ranking difference impossible to
-    # attribute to personalization.
+    # Distinct histories are required to demonstrate personalisation.
     histories = [
         frozenset((e["recipeId"], e["rating"]) for e in p["ratings"]) for p in personas
     ]

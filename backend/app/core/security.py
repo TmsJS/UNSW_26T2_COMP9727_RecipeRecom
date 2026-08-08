@@ -1,12 +1,4 @@
-"""Password hashing and JWT token utilities.
-
-Note: we call `bcrypt` directly rather than going through `passlib`.
-`passlib`'s bcrypt backend probes `bcrypt.__about__.__version__` to detect
-the installed bcrypt version, an attribute that was removed in
-bcrypt>=4.1, which raises AttributeError/ValueError on every hash/verify
-call with modern bcrypt releases. Calling bcrypt directly avoids the
-incompatibility entirely.
-"""
+"""Password hashing and JWT token utilities using bcrypt directly."""
 
 from datetime import datetime, timedelta, timezone
 from typing import Any
@@ -16,8 +8,7 @@ from jose import JWTError, jwt
 
 from app.core.config import settings
 
-# bcrypt has a hard 72-byte input limit; truncate defensively so very long
-# passwords don't raise instead of just being (safely) truncated.
+# Keep hashing and verification consistent with bcrypt's 72-byte limit.
 _MAX_PASSWORD_BYTES = 72
 
 

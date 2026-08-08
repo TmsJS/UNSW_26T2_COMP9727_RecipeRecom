@@ -195,10 +195,9 @@ def test_rating_feedback_uses_isolated_model_user_id(
     assert '"rating": 5' in event
 
 
-# ------------------------------------------- shared configuration (Phase 1)
+# Shared configuration
 def test_adapter_and_recsys_share_one_model_user_id_offset() -> None:
-    # Training and serving drifting apart here would silently disable
-    # personalization for every application user.
+    # Training and serving must use the same user-ID namespace.
     assert MODEL_USER_ID_OFFSET == config.MODEL_USER_ID_OFFSET
     assert to_model_user_id(7) == 10_000_000_007
     assert to_model_user_id(None) is None

@@ -40,8 +40,7 @@ export const setToken = (token: string | null): void => {
       window.localStorage.removeItem(TOKEN_STORAGE_KEY);
     }
   } catch {
-    // Ignore storage failures (e.g. private browsing) - session just
-    // won't persist across reloads.
+    // Storage may be unavailable in private browsing; keep the session in memory.
   }
 };
 
@@ -57,9 +56,7 @@ async function apiFetch<TResponse>(
 ): Promise<TResponse> {
   const headers: Record<string, string> = {};
 
-  // ngrok's free browser interstitial can intercept cross-origin GET
-  // requests before they reach FastAPI. This header is only needed when a
-  // local Vite frontend talks directly to an ngrok-free.dev backend.
+  // Skip ngrok's browser interstitial for cross-origin API requests.
   if (API_BASE_URL.includes(".ngrok-free.dev")) {
     headers["ngrok-skip-browser-warning"] = "true";
   }
@@ -113,7 +110,7 @@ async function apiFetch<TResponse>(
   return payload as TResponse;
 }
 
-// ---- Auth --------------------------------------------------------------
+// Auth
 
 type TokenResponse = {
   access_token: string;
@@ -163,7 +160,7 @@ export const logout = (): void => {
   setToken(null);
 };
 
-// ---- Recipes / recommendations -----------------------------------------
+// Recipes and recommendations
 
 type RecommendationRequestBody = {
   ingredients: string[];
@@ -192,7 +189,7 @@ export const getRecipe = async (recipeId: number): Promise<RecipeDetail> =>
   apiFetch<RecipeDetail>(`/api/recipes/${recipeId}`);
 
 
-// ---- Search history ------------------------------------------------------
+// Search history
 
 export const getHistory = async (): Promise<SearchHistoryItem[]> =>
   apiFetch<SearchHistoryItem[]>("/api/history", { auth: true });
@@ -217,7 +214,7 @@ export const deleteHistoryItem = async (historyId: string): Promise<void> =>
 export const clearHistory = async (): Promise<void> =>
   apiFetch<void>("/api/history", { method: "DELETE", auth: true });
 
-// ---- Ratings --------------------------------------------------------------
+// Ratings
 
 export type RatingOut = {
   id: number;
@@ -242,7 +239,7 @@ export const rateRecipe = async (
     auth: true,
   });
 
-// ---- Online user study ----------------------------------------------------
+// Online user study
 
 export const getStudyStatus = async (): Promise<{ completed: boolean }> =>
   apiFetch<{ completed: boolean }>("/api/study/status", { auth: true });

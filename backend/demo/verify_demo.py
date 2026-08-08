@@ -1,13 +1,11 @@
 #!/usr/bin/env python3
-"""Pass/fail acceptance checks for the presentation demo.
+"""Run acceptance checks for the presentation demo.
 
 Run from backend/:
 
     RECSYS_ARTIFACT_DIR=./demo-artifacts python -m demo.verify_demo
 
-Exits 0 only when every rule below holds. Otherwise it exits non-zero and prints
-exactly which rule failed, so a presenter can tell in one command whether the
-machine in front of them is demo-ready.
+Exits non-zero and reports every failed rule when the demo is not ready.
 """
 
 from __future__ import annotations
@@ -27,9 +25,7 @@ from recsys import config
 from recsys.engine import Recommender
 from recsys.normalize import norm_ing_set
 
-# How many of the guest's top five a persona should still keep. Too few means
-# the recommendations stopped being ingredient-driven; too many means the
-# personalization is invisible.
+# Preserve ingredient relevance while making personalisation visible.
 MIN_SHARED_WITH_GUEST = 2
 MAX_SHARED_WITH_GUEST = 4
 
@@ -94,7 +90,7 @@ def check_comparison(
     user_set = norm_ing_set(ingredients)
     allowed_ids = recommender.diet_ids[diet]
 
-    # --- guest is a pure cold start -------------------------------------
+    # Guest path
     checker.check(
         all(card["alpha"] == 1.0 for card in guest["cards"]),
         "guest alpha is exactly 1.00",
@@ -109,7 +105,7 @@ def check_comparison(
         "guest cards report no collaborative score",
     )
 
-    # --- personas actually use the collaborative model -------------------
+    # Personalised path
     for result in persona_results:
         label = result["label"]
         checker.check(
@@ -132,7 +128,7 @@ def check_comparison(
             str({card["alpha"] for card in result["cards"]}),
         )
 
-    # --- results stay relevant and diet-safe for everyone ----------------
+    # Shared relevance and diet checks
     for result in comparison["results"]:
         label = result["label"]
         cards = result["cards"]
@@ -146,7 +142,7 @@ def check_comparison(
             f"{label} recipes all satisfy the '{diet}' filter",
         )
 
-    # --- the personas are visibly different ------------------------------
+    # Ranking differences
     orders = {
         result["label"]: [card["recipe_id"] for card in result["cards"]]
         for result in comparison["results"]

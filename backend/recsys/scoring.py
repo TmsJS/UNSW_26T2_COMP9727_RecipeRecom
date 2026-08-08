@@ -1,8 +1,4 @@
-"""Pure scoring functions -- no I/O, no model loading, easy to unit test.
-
-These are ported verbatim (modulo config knobs) from the validated notebook so
-that serving behaviour matches what was measured offline.
-"""
+"""Pure scoring functions shared by training tests and serving."""
 from typing import Dict, Iterable, List, Tuple
 
 import numpy as np
@@ -20,11 +16,11 @@ def calculate_match(
     Both inputs must already be normalised (see normalize.norm_ing).
 
     Returns (coverage, content_score, matched, missing):
-      coverage      -- plain |U n R| / |R|. This is the interpretable
+      coverage      : plain |U n R| / |R|. This is the interpretable
                        "Ingredient Match %" shown on the card. Never use the
                        IDF score for display; it isn't a fraction of anything
                        the user can see.
-      content_score -- IDF-weighted coverage used for RANKING, so pantry
+      content_score : IDF-weighted coverage used for ranking, so pantry
                        staples (salt, butter) count for less than distinctive
                        ingredients. Optionally blended with a utilisation term.
     """
@@ -38,8 +34,7 @@ def calculate_match(
     num = sum(idf.get(i, 0.0) for i in matched)
     content = num / denom if denom else 0.0
 
-    # Recipes needing a lot of extra shopping are technically matched but
-    # logistically inconvenient -- down-weight them (design 3.1).
+    # Penalise matches that still require substantial extra shopping.
     if len(missing) > config.MISSING_PENALTY_THRESHOLD:
         content *= config.MISSING_PENALTY_FACTOR
 
@@ -55,10 +50,8 @@ def calculate_match(
 def adaptive_alpha(n_ratings: int) -> float:
     """Weight on the content term for a user with `n_ratings` logged ratings.
 
-    1.0 for a brand-new user (pure ingredient matching, no CF needed -> this is
-    the cold-start mechanism), decaying toward config.ALPHA_FLOOR as history
-    accumulates. The floor is deliberately high because CF measured no better
-    than random on the Food.com data; see config.ALPHA_FLOOR.
+    The weight starts at 1.0 and decays toward ``config.ALPHA_FLOOR`` as trained
+    history accumulates.
     """
     if n_ratings <= 0:
         return 1.0

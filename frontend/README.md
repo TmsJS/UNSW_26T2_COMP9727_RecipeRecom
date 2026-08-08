@@ -2,7 +2,7 @@
 
 React, TypeScript, Vite and Tailwind single-page application for FridgeFind.
 
-## Frontend & Backend Local Setup and run
+## Local setup
 
 ```bash
 npm install
@@ -12,9 +12,10 @@ npm run dev
 The app runs at <http://localhost:5173> and expects the backend at
 <http://127.0.0.1:8000> by default. 
 
-Override backend URL when necessary if truly deployed:
+Set a different backend URL when needed:
+
 ```bash
-VITE_API_URL=https://recital-blandness-feed.ngrok-free.dev npm run dev
+VITE_API_URL=https://your-backend.example npm run dev
 ```
 
 ## Build
@@ -41,7 +42,6 @@ authenticated API requests. Because the token is stored locally, the user
 remains signed in after refreshing the page until the token expires or the
 user logs out.
 
-Recommendations, recipe details, ratings, and search history now come from the
-FastAPI backend. The old static recipe sample file is no longer used as the
-application's data source.
-
+Recommendations, recipe details, ratings, and search history come from the
+FastAPI backend. The legacy sample in `src/data/recipes.ts` is not imported by
+the application.

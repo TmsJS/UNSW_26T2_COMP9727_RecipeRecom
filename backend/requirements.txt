@@ -1,8 +1,4 @@
-# Supported runtime: CPython 3.12.x
-# Verified package availability:
-# - macOS 14+ ARM64
-# - Linux x86_64 with glibc 2.28+
-# - Windows 10/11 x86_64
+# Supported runtime: CPython 3.12
 
 
 # FastAPI application
@@ -23,28 +19,19 @@ python-jose[cryptography]==3.5.0
 SQLAlchemy==2.0.51
 
 
-# Verified working on macOS arm64 / Python 3.12 with:
-# pandas 3.0.3, numpy 2.5.1, scipy 1.18.0, scikit-surprise 1.1.5
-# Full pipeline (train.py + the FastAPI app) was run end-to-end against this set.
 # Recommendation model and training pipeline
 pandas==3.0.3
 numpy==2.5.1
 scipy==1.18.0
-pyarrow==25.0.0   # parquet engine for recipes.parquet
-nltk==3.10.0    # ingredient lemmatisation
+pyarrow==25.0.0  # parquet support
+nltk==3.10.0  # ingredient lemmatisation
 kaggle==2.2.4
 
-# Collaborative filtering.
-# NOTE: prebuilt wheels exist for macOS arm64 and common CPython versions, so
-# this usually installs in seconds. On Linux/Docker images it may fall back to
-# compiling Cython from source, which needs a C compiler and a numpy present at
-# build time -- historically the most common deploy failure for this project.
-# Verify `pip install -r requirements.txt` inside your real target image early.
-# If a source build fails:
-#   pip install numpy && pip install --no-build-isolation scikit-surprise
+# Collaborative filtering. A source build requires a C compiler and NumPy;
+# install with `--no-build-isolation` if the default build fails.
 scikit-surprise==1.1.5
 
 
-# Dev/test only (needed for fastapi.testclient)
+# Test dependencies
 pytest==9.1.1
 httpx2==2.7.0

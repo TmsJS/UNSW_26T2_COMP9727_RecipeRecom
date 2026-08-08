@@ -50,7 +50,7 @@ repository root:
 ./prepare_demo.sh
 ```
 
-The script locates the project's virtual environment and performs steps 1–4
+The script locates the project's virtual environment and performs steps 1-4
 below. It stops at the first failure. A successful run ends with `DEMO READY`.
 
 ## Manual operator instructions

@@ -8,7 +8,7 @@ itself is `Recipe_v3.ipynb`; the production translation is
 ## TL;DR (the 30-second version)
 
 We built an ingredient-based recipe recommender on the Food.com dataset (218k
-recipes after cleaning, 1.13M ratings). We tried three ranking approaches —
+recipes after cleaning, 1.13M ratings). We tried three ranking approaches -
 content-based ingredient matching, SVD collaborative filtering, and item-kNN.
 Naive evaluation crowned kNN, but that turned out to be a popularity artifact:
 under a fair evaluation (targets and negatives from the same pool), kNN fell to
@@ -17,12 +17,15 @@ worse-than-random and was dropped, SVD also landed below random, and
 content-primary: IDF-weighted ingredient matching (rare ingredients count more
 than salt), with SVD retained at ≤25% weight as a personalisation slot that
 becomes useful once real user feedback accumulates. New users get pure
-ingredient matching — that's the cold-start story.
-NCF and DeepFM were added as neural baselines and both beat random chance, but neither outperforms content matching on this dataset due to sparsity.
+ingredient matching - that's the cold-start story.
+NCF and DeepFM were added as neural baselines and both beat random chance
+(naive protocol, n=1854: NCF HitRate@5 = 0.070, DeepFM 0.079), but neither comes
+close to content matching's 0.132 under that same protocol - the limit is
+sparsity, not model capacity.
 
 ---
 
-## 1. Data preparation — Food.com Kaggle dataset
+## 1. Data preparation - Food.com Kaggle dataset
 
 Started from 231,637 recipes and 1.13M user ratings
 (`shuyangli94/food-com-recipes-and-user-interactions`). The list-like columns
@@ -30,7 +33,7 @@ Started from 231,637 recipes and 1.13M user ratings
 be parsed. Ingredients were normalised into matching keys: lowercase,
 preparation words dropped ("chopped", "diced", "fresh"...), lemmatised to
 singular ("tomatoes" -> "tomato"). Diet categories (vegan is a subset of
-vegetarian) were derived from the user-supplied tags — the only diet signal in
+vegetarian) were derived from the user-supplied tags - the only diet signal in
 the dataset.
 
 **Cleaning decisions** (each checked against the data before applying):
@@ -44,17 +47,17 @@ Final catalogue: **218,231 recipes**.
 
 ## 2. Components built
 
-- **Popularity score.** Raw average rating was tried first and rejected — a
+- **Popularity score.** Raw average rating was tried first and rejected - a
   recipe with a single 5-star rating tops the chart. Replaced with a
   Bayesian-shrunk rating (prior strength = median rating count), min-maxed to
   [0, 1]. Also reused as the CF fallback score for recipes the CF model has
   never seen.
 - **Content-based matching, two variants.** Plain coverage
-  `|user ∩ recipe| / |recipe|` (interpretable — this is the % shown on cards)
+  `|user ∩ recipe| / |recipe|` (interpretable - this is the % shown on cards)
   and IDF-weighted coverage (pantry staples like salt count for almost nothing;
   used for ranking). Recipes missing more than 4 ingredients get a x0.5 penalty.
 - **Collaborative filtering, two variants.** SVD (50 factors) on the full
-  ratings matrix, and item-based kNN — which cannot scale to 230k items (the
+  ratings matrix, and item-based kNN - which cannot scale to 230k items (the
   item-item similarity matrix is infeasible), so it was fit on the 6,000
   most-rated recipes.
 - **Hybrid.** `alpha * content + (1 - alpha) * CF`, with alpha adapting to the
@@ -65,7 +68,7 @@ Final catalogue: **218,231 recipes**.
 
 Time-based leave-last-out with a three-way split:
 
-- **TEST** = each user's most recent >=4-star rating (final reporting only —
+- **TEST** = each user's most recent >=4-star rating (final reporting only -
   never tuned on);
 - **VALIDATION** = each user's second-most-recent positive, carved out of train,
   used *only* to tune the hybrid weight alpha;
@@ -88,7 +91,7 @@ it fits this project's constraints:
   users having a single rating. SVD's handful of latent factors regularise
   cleanly here, where a high-capacity neural CF model would mostly overfit.
 - **Cheap and dependency-light.** Trains in ~12 s on CPU via `scikit-surprise`,
-  no GPU — it slots into a nightly-style retrain and a plain Python service.
+  no GPU - it slots into a nightly-style retrain and a plain Python service.
 - **Clean hybrid interface.** It emits one scalar per (user, recipe) that drops
   straight into `alpha * content + (1 - alpha) * CF`.
 - **Held up under fair evaluation.** It matched/edged the item-kNN alternative on
@@ -105,10 +108,10 @@ methods chosen here: content matching is a deterministic IDF-weighted set
 overlap with nothing to train, and SVD is fit by `surprise` with a fixed
 regularised squared-error objective (we tune factors / regularisation / epochs,
 not the loss family). Ranking losses are a property of the embedding-based
-models — they become relevant only in the NCF/GNN/sequence benchmark, not in
+models - they become relevant only in the NCF/GNN/sequence benchmark, not in
 this pipeline.
 
-## 4. First results — and why we didn't trust them
+## 4. First results - and why we didn't trust them
 
 | Model | HitRate@5 | NDCG@5 |
 |---|---|---|
@@ -119,15 +122,15 @@ this pipeline.
 
 kNN looked like the clear winner. But its setup was suspicious: the held-out
 targets are popular in-core recipes, while random negatives almost never fall in
-the 6,000-recipe core — kNN gives all out-of-core items one flat fallback score,
+the 6,000-recipe core - kNN gives all out-of-core items one flat fallback score,
 so it was effectively just separating "known popular recipe" from a wall of tied
 unknowns. That is a popularity/exposure artifact, not taste modelling.
 
 A second clue pointed the same way: kNN had the *best* rating accuracy
-(RMSE 0.49 vs SVD's 0.73) yet this didn't translate to ranking — which is why
+(RMSE 0.49 vs SVD's 0.73) yet this didn't translate to ranking - which is why
 rating-accuracy metrics were rejected as the selection criterion altogether.
 
-## 5. The fair re-evaluation — the decisive experiment
+## 5. The fair re-evaluation - the decisive experiment
 
 Re-ran with targets **and** negatives both drawn from the same 6,000-recipe
 core, so no model gets a free in-core/out-of-core separation. Chance level =
@@ -136,7 +139,7 @@ core, so no model gets a free in-core/out-of-core separation. Chance level =
 | Model | HitRate@5 | MRR@5 | NDCG@5 | vs chance |
 |---|---:|---:|---:|---|
 | Content | **0.0922** | **0.0467** | **0.0578** | **only method clearly above chance** (n=879, ≈5.5σ) |
-| Hybrid (α=0.5) | 0.0808 | 0.0429 | 0.0521 | below content — a 50/50 blend doesn't help |
+| Hybrid (α=0.5) | 0.0808 | 0.0429 | 0.0521 | below content - a 50/50 blend doesn't help |
 | SVD | 0.0364 | 0.0193 | 0.0235 | below random |
 | Item-kNN | 0.0307 | 0.0112 | 0.0160 | *worse* than random |
 
@@ -152,39 +155,50 @@ the 0.0495 baseline; SVD and kNN fall below it.)*
 - **Dropped: rating accuracy (RMSE/MAE) as the model-selection target.** It
   anti-correlated with ranking quality here.
 - **Dropped: pure CF (alpha = 0).** Clearly the worst point in the alpha sweep.
-- **Kept: content-based IDF matching as the primary signal** — the only method
+- **Kept: content-based IDF matching as the primary signal** - the only method
   with real evidence behind it.
 - **Kept at reduced weight: SVD, capped at 25% (alpha floor = 0.75).** Alpha is
   tuned on the validation fold under the *same* popularity-controlled (in-core)
-  protocol as the model comparison — crucially **not** on naive negatives, which
+  protocol as the model comparison, **not** on naive negatives, which
   would inherit the popularity bias and wrongly recommend a CF-heavy blend (a
   naive-negative sweep peaks near alpha=0.25, i.e. 75% CF; that is the same
   artifact that inflates kNN). Under the fair protocol the sweep rises
-  monotonically to a peak at **alpha=0.75** — exactly the production floor — with
+  monotonically to a peak at **alpha=0.75** - exactly the production floor - with
   alpha=0.75 (25% CF) even edging out pure content (alpha=1.0), while pure CF
   (alpha=0) is worst. CF is near-useless on this dataset (99.998%
   sparse; 73% of users rated exactly once), but the slot is retained because it
   becomes useful once our own users generate dense feedback. That path is
   in-app ratings -> SQLite `ratings` table -> `export_feedback.py` -> JSONL ->
   `train.py`; there is no online learning.
-- **Added as benchmarks: NCF and DeepFM.** Both neural models beat the random 
-  baseline (NCF: HitRate@5 = 0.068, DeepFM: 0.060) but neither closes the gap 
-  with content-based matching (0.092). The bottleneck is data sparsity — 99.998% 
-  sparse matrix, 73% of users with a single rating — not model capacity. 
+- **Added as benchmarks: NCF and DeepFM.** Both neural models beat the random
+  baseline, evaluated under the **naive** protocol (`evaluate()`, negatives drawn
+  from the full catalogue, n=1854):
 
-## 7. Productionisation (`../backend/recsys/`) — deltas from the notebook
+  | Model | HitRate@5 | MRR@5 | NDCG@5 | Coverage |
+  |---|---:|---:|---:|---:|
+  | DeepFM | 0.0787 | 0.0386 | 0.0484 | 0.0650 |
+  | NCF | 0.0696 | 0.0316 | 0.0409 | 0.0682 |
+
+  DeepFM edges out NCF. Neither closes the gap with content-based matching, which
+  scores **0.132** under that same naive protocol (§4). The 0.092 content figure
+  in §5 is from the *fair in-core* protocol (n=879) and is **not** comparable to
+  these numbers - NCF and DeepFM were never re-run in-core. The bottleneck is data
+  sparsity - 99.998% sparse matrix, 73% of users with a single rating - not model
+  capacity.
+
+## 7. Productionisation (`../backend/recsys/`) - deltas from the notebook
 
 Three deliberate serving-time changes, described in `../backend/README.md`:
 
 1. alpha floor raised 0.3 -> 0.75, per the evidence above;
-2. `MIN_INGREDIENTS = 4` guardrail — the notebook's own demo showed
+2. `MIN_INGREDIENTS = 4` guardrail - the notebook's own demo showed
    `[egg, water]` recipes flooding the top-5 at 100% match;
 3. inverted-index candidate retrieval + CF scored only for the top-200 content
    matches (~13 ms per query vs seconds for exhaustive scoring).
 
 ## Honest caveats
 
-- The offline evaluation measures "predict the user's next rated recipe" — a
+- The offline evaluation measures "predict the user's next rated recipe" - a
   proxy task, not the fridge-matching task itself. The product experience is
   validated by the feedback loop, not these numbers.
 - The final ranking is by IDF-weighted score, so a lower-coverage card can

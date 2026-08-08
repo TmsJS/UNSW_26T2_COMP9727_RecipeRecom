@@ -1,12 +1,13 @@
 # FridgeFind Backend
 
-FastAPI, SQLite and the trained recommender based on Food.com for the COMP9727 group project.
+FastAPI, SQLite, and the Food.com-based recommender for the COMP9727 group
+project.
 
-Thomas has deployed frontend & backend, so if you are not interested with backend implementation details, just visit: https://recital-blandness-feed.ngrok-free.dev
+The current hosted app is linked from the repository's main README.
 
-If you want to deploy backend on your own machine, you can follow guides below:
+Use the following steps to run the backend locally.
 
-## Backend & ML requirements Setup
+## Backend and ML setup
 
 Use CPython 3.12:
 
@@ -35,7 +36,7 @@ Databases from older branches are not supported. Development data is local and
 gitignored, so remove an old `fridgefind.db` before starting the backend if its
 schema does not match the current models.
 
-## Download Dataset and Train model artifacts
+## Download the dataset and train model artifacts
 
 Download the Food.com dataset once:
 
@@ -47,7 +48,7 @@ unzip -o food-com-recipes-and-user-interactions.zip
 cd ..
 ```
 
-Train Recommender Model & Build the serving artifacts:
+Train the model and build the serving artifacts:
 
 ```bash
 python train.py
@@ -63,13 +64,13 @@ artifacts/recipes.parquet
 Both `data/` and `artifacts/` are intentionally gitignored.
 Set `RECSYS_DATA_DIR` or `RECSYS_ARTIFACT_DIR` to use another location.
 
-## Optional test before run
+## Optional test run
 
 ```bash
 python -m pytest -q
 ```
 
-## Run Backend
+## Run the backend
 
 ```bash
 python -m uvicorn app.main:app --reload
@@ -118,7 +119,7 @@ app/
     recipe.py          Recommendation, recipe detail, and search request contracts
     rating.py          Rating/review request and response contracts
     history.py         Search-history create and response contracts
-    user_study.py           Consent, Top-5 study, survey, and completion contracts
+    user_study.py      Consent, Top-5 study, survey, and completion contracts
   api/
     deps.py            DB/auth/model dependencies shared by protected routes
     auth.py            Register, login, guest session, and current-user endpoints
@@ -126,7 +127,7 @@ app/
     recipes.py         Recipe list, detail, and recommendation endpoints
     ratings.py         Recipe rating/review read and upsert endpoints
     history.py         Search-history list, create, delete, and clear endpoints
-    user_study.py           Protected online user-study endpoints
+    user_study.py      Protected online user-study endpoints
   services/
     recommender.py      API-to-recsys adapter and recipe cache
     feedback.py         Ratings for the next offline retrain
@@ -162,16 +163,14 @@ happen there. `app/services/recommender.py` is an **adapter**, not a second
 scoring model; it translates frontend diet labels, offsets application user IDs,
 maps model cards onto the API schema and caches recommended recipes in SQLite.
 
-There is no `app/ml/` package and no `hybrid_model.py`. Those belonged to an
-obsolete branch architecture and should not be restored. If you are looking for
-"the model", it is `recsys/engine.py` and `recsys/scoring.py`.
+The model implementation is in `recsys/engine.py` and `recsys/scoring.py`.
 
 ### Cold start and hybrid activation
 
 The final ranking is `alpha * content + (1 - alpha) * CF`, where alpha comes
 from the number of ratings the **trained artifact** holds for that user:
 
-- **Guests, and any user absent from the artifact, get `alpha = 1.00`** — pure
+- **Guests, and any user absent from the artifact, get `alpha = 1.00`:** pure
   ingredient ranking. The collaborative model is never called at all. This is the
   cold-start mechanism, not a fallback.
 - **A user the artifact knows** gets alpha decaying towards `ALPHA_FLOOR = 0.75`,
@@ -198,8 +197,8 @@ Until a retrain runs, a user who has just rated ten recipes still ranks as a
 cold start. That is expected behaviour, not a bug.
 
 `POST /api/recipes/recommendations` calls the trained `recsys.Recommender`.
-Returned Food.com recipes are cached in SQLite so the existing detail and
-rating endpoints work without importing all 218,231 recipes into the database.
+Returned Food.com recipes are cached in SQLite so the detail and rating
+endpoints work without importing the full catalogue into the database.
 Application user IDs are offset by `recsys.config.MODEL_USER_ID_OFFSET` before
 entering the Food.com model namespace, so a local user 7 is model user
 10000000007 and can never collide with a real Food.com account. Training and
@@ -270,7 +269,7 @@ The authenticated `/study` frontend route runs a one-time online evaluation:
 1. participant reads and accepts the consent statement;
 2. the server records one ordered Top-5 from the final hybrid model;
 3. participant selects one recipe they would cook, or “None of these”;
-4. participant answers five 1–5 questions on relevance, usefulness,
+4. participant answers five 1-5 questions on relevance, usefulness,
    acceptance, ease of use, and satisfaction.
 
 Study answers are stored only in `study_sessions` / `study_responses`; they are

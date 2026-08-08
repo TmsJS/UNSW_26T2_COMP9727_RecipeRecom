@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Compare guest and persona rankings for one identical query.
+"""Compare guest and persona rankings for the same query.
 
 Run from backend/:
 
@@ -9,11 +9,8 @@ Run from backend/:
       --diet all \\
       --top-n 5
 
-Writes demo-output/comparison.json (machine readable) and
-demo-output/comparison.md (a table to paste beside the UI during the demo).
-
-This reads the model directly. It does not start the API and does not write to
-any database, so it is safe to run against any artifact directory.
+Writes machine-readable JSON and a Markdown table in ``demo-output``. It reads
+the model directly and does not modify the database.
 """
 
 from __future__ import annotations
@@ -27,10 +24,7 @@ from demo import DEMO_OUTPUT_DIR, load_personas
 from recsys import config
 from recsys.engine import Recommender
 
-# The selected presentation query. Chosen because it passes every rule in
-# verify_demo: all three users get five relevant, diet-safe recipes, each
-# persona keeps four of the guest's five, and the profile histories produce
-# visibly coherent top results (vegan coconut rice vs mushroom steak topper).
+# Presentation query pinned by the acceptance checks in verify_demo.py.
 DEFAULT_INGREDIENTS = [
     "garlic",
     "onion",
@@ -118,9 +112,7 @@ def run_comparison(
 ) -> dict:
     """Run the identical query as a guest and as each persona.
 
-    Personas are queried with their MODEL user IDs (local ID + offset). Passing
-    a raw local ID here would silently look up a user the artifact has never
-    seen, and every result would look like a cold start.
+    Persona IDs include the model namespace offset used during training.
     """
     results = [
         {

@@ -1,10 +1,7 @@
 #!/usr/bin/env python3
-"""Offline training pipeline: raw CSVs -> serving artifacts.
+"""Build serving artifacts from the Food.com CSVs and app feedback.
 
-Run once at deploy, then again whenever feedback accumulates. The Kaggle data
-is static and this script is seeded, so without new feedback a rerun produces
-identical model behaviour apart from build metadata such as ``built_at`` -- see
-backend/README.md, "Retraining":
+Run at deployment and after exporting new feedback:
 
     python train.py
 
@@ -14,9 +11,8 @@ Reads   : config.RECIPES_CSV, config.INTERACTIONS_CSV, config.FEEDBACK_PATH
           variable, which is how the demo trains isolated artifacts)
 Writes  : config.ARTIFACT_DIR/recipes.parquet, config.ARTIFACT_DIR/model.pkl
 
-This mirrors the validated notebook pipeline (Recipe_v3.ipynb) exactly. Do not
-"improve" the cleaning steps casually -- the offline evaluation numbers were
-measured against these choices.
+Cleaning and model parameters match the evaluated notebook pipeline. Re-run the
+offline evaluation when changing them.
 """
 import ast
 import json
@@ -71,8 +67,7 @@ def load_recipes() -> pd.DataFrame:
     log.info("reading %s", config.RECIPES_CSV)
     recipes = pd.read_csv(config.RECIPES_CSV)
 
-    # These columns are stored as strings that LOOK like lists.
-    # Parsing them here means the API never has to deal with that.
+    # The CSV stores these list-valued columns as strings.
     for col in ("ingredients", "tags", "nutrition", "steps"):
         recipes[col] = recipes[col].apply(ast.literal_eval)
 
@@ -82,7 +77,7 @@ def load_recipes() -> pd.DataFrame:
     )
     recipes["category"] = recipes["tags"].apply(get_category)
 
-    # --- cleaning (identical to the notebook) ---
+    # Match the notebook's cleaning rules.
     recipes = recipes.drop_duplicates(subset=["name"]).dropna(subset=["name"])
     recipes = recipes[
         (recipes["minutes"] > 0) & (recipes["minutes"] <= config.MAX_MINUTES)
@@ -139,8 +134,7 @@ def load_interactions(feedback_rows: list) -> pd.DataFrame:
         config.INTERACTIONS_CSV, usecols=["user_id", "recipe_id", "date", "rating"]
     )
 
-    # Fold in ratings collected from our own users. This is what makes the
-    # retrain worth running at all.
+    # Include ratings exported from the application.
     if feedback_rows:
         log.info(
             "folding in %d feedback ratings from %d users (%s)",
@@ -261,9 +255,7 @@ def main() -> int:
 
     user_counts = interactions.groupby("user_id").size().to_dict()
 
-    # Application users are the ones whose IDs were shifted into our namespace
-    # before export. Counting them here (rather than in SQLite) reports what the
-    # artifact can actually personalise for.
+    # Count application users present in this artifact, not all SQLite users.
     n_app_users = sum(
         1 for uid in user_counts if int(uid) >= config.MODEL_USER_ID_OFFSET
     )

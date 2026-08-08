@@ -101,7 +101,7 @@ def _run(personas_file: Path, catalogue: Path) -> int:
     return main(["--personas", str(personas_file), "--recipes", str(catalogue)])
 
 
-# ----------------------------------------------------------------- guards
+# Guards
 def test_safety_flag_is_mandatory(
     demo_env, personas_file: Path, catalogue: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -179,7 +179,7 @@ def test_duplicate_persona_email_is_rejected_before_any_write(
     assert not Path(database_url.replace("sqlite:///", "")).exists()
 
 
-# ------------------------------------------------------------- seeding
+# Seeding
 def test_seeding_writes_personas_ratings_and_offset_feedback(
     demo_env, personas_file: Path, catalogue: Path
 ) -> None:
@@ -306,7 +306,7 @@ def test_seeding_never_touches_the_real_feedback_file(
     assert after == before
 
 
-# ------------------------------------------------------- committed config
+# Committed config
 def test_committed_personas_configuration_is_valid() -> None:
     document = load_personas()
     assert "Synthetic" in document["disclosure"]
@@ -324,9 +324,7 @@ def test_committed_personas_configuration_is_valid() -> None:
 
 
 def test_persona_emails_are_accepted_by_the_login_endpoint() -> None:
-    # The login schema validates with EmailStr, which rejects special-use TLDs
-    # such as .invalid and .local. A persona the API cannot authenticate is
-    # useless for the live demo, so pin it here rather than find out on stage.
+    # Keep demo addresses compatible with the login schema.
     from app.schemas.auth import LoginRequest
 
     for persona in load_personas()["personas"]:
